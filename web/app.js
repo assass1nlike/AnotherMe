@@ -8,6 +8,10 @@ const TOOL_LABELS = {
   read_remote_file: "读取服务器文件", tmux_tail: "查看 tmux 输出", get_dossier: "读取项目档案",
   write_dossier: "更新项目档案", sync_project: "同步项目档案", search_code: "搜索项目代码",
   search_history: "查过往记录", search_codex: "查 Codex 对话",
+  local_list: "查看本机目录", local_read: "读取本机文件", local_search: "搜索本机文件",
+  sync_sessions: "更新会话索引", search_sessions: "查本机会话", recent_sessions: "查看最近会话",
+  wechat_chats: "查看微信会话", wechat_messages: "读微信消息", qq_chats: "查看 QQ 会话",
+  web_search: "联网搜索", feishu_agenda: "查日程", feishu_upcoming: "查近期日程", feishu_search: "搜日程",
 };
 const WEEK = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 

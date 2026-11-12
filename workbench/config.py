@@ -37,6 +37,8 @@ class Config:
     ssh: str
     sync_model: str = ""
     codex: bool = True
+    chats: dict = field(default_factory=dict)    # {"wechat": {...}, "qq": {...}}
+    feishu: dict = field(default_factory=dict)   # {"lark": 路径}
 
     def model(self, name: str | None) -> ModelCfg:
         name = name or self.default_model
@@ -71,4 +73,6 @@ def load() -> Config:
         ssh=app.get("ssh") or _default_ssh(),
         sync_model=app.get("sync_model") or raw.get("default_model", ""),
         codex=app.get("codex", True),
+        chats=raw.get("chats", {}),
+        feishu=raw.get("feishu", {}),
     )

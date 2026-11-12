@@ -58,3 +58,16 @@ root = "D:/user/assassinlike.github.io/everlasting/research"
 corner = "top-right"
 hotkey = "ctrl+alt+l"
 width = 320
+
+# 微信（只读）：WeChatDataAnalysis 导出后的解密库目录。留空时自动找 %APPDATA%\wechat-data-analysis-desktop\output\databases
+[chats.wechat]
+wechat_db = ""
+
+# QQ（只读）：NapCat 的 OneBot HTTP 接口，在 NapCat 的 WebUI 里开启，然后把地址和 token 填这里
+[chats.qq]
+address = ""
+token = ""
+
+# 飞书日程（只读）：先在本机运行 lark-cli auth login。不在 PATH 里时填 lark 的完整路径
+[feishu]
+lark = ""

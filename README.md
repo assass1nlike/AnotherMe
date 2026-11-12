@@ -13,6 +13,17 @@
 - 收工时统计每件事的实际用时、切换次数和原因，写复盘和明天计划的草稿。
 - 支持 Claude 和 OpenAI 两种接口，可以配置中转地址。
 
+## 信息来源
+
+除了服务器，助手也读本机，全部只读：
+
+- 本机文件：`local_list`、`local_read`、`local_search` 可以看任意路径。凭据类文件（SSH 私钥、`.env`、`config.toml`、微信密钥等）一律拒绝读取，因为这些内容会被发到模型接口。
+- 本机会话：`search_sessions`、`recent_sessions`、`read_session` 查 Claude Code 和 Codex 的对话。索引在 `data/sessions.db`，只收用户和助手的发言，跳过工具调用和过程旁白，按文件修改增量更新，首次建索引约 20 秒。
+- 微信：读 WeChatDataAnalysis 解密出的副本（默认在 `%APPDATA%\wechat-data-analysis-desktop\output\databases`）。微信自己的库是加密的，所以记录只到上次解密的时间，新消息要重新解密。`wechat_chats` 看最近会话，`wechat_messages` 读某个会话。目录变了在 `config.toml` 的 `[chats.wechat]` 里设 `db`。
+- QQ：消息库同样是加密的，只能走 NapCat 的 OneBot HTTP 接口看最近会话，没有历史消息。在 NapCat 的 WebUI 里开 HTTP 服务后，把地址和 token 填进 `[chats.qq]`。
+- 联网：`web_search` 走模型服务端的网页搜索，返回带来源链接的摘要。
+- 飞书日程：`feishu_agenda`、`feishu_upcoming`、`feishu_search`，通过本机 `lark-cli` 查询。先运行 `lark-cli auth login`，日历还需要 `calendar:calendar.event:read` 权限。
+
 ## 项目档案
 
 助手对每个项目的了解记在一份项目档案里（`data/projects/<项目>.md`），分为一句话、研究问题与假设、方法、目前的结论、正在跑的实验、卡点与待解决、决策记录、下一步、待确认、历史几节，结论都标明出处（exps.md 的哪一节、哪个 commit、哪天的对话）。档案有三个更新来源：
@@ -65,6 +76,7 @@ copy config.example.toml config.toml
 - `workbench/memory.py`：项目档案的建立、同步和沉淀。
 - `workbench/llm.py`：对两种模型接口的封装。
 - `workbench/remote.py`：通过 ssh 只读地查看服务器。
+- `workbench/sources.py`、`sessions.py`、`chats.py`、`feishu.py`、`websearch.py`：本机文件、本机会话、聊天记录、飞书日程和联网检索。
 - `workbench/server.py`：HTTP 接口。
 - `web/`：界面。
 - `progress/`：日期进度。`store.py` 负责日期的记录和对齐，`__main__.py` 是本地服务和窗口启动，`web/` 是界面。

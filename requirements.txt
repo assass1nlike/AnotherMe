@@ -3,3 +3,4 @@ uvicorn[standard]
 anthropic
 openai
 pywebview
+zstandard
