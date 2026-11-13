@@ -208,7 +208,11 @@ def listing(cfg: Config) -> str:
     """给提示词用的简短摘要：每台机器一句话和最后一次勘察时间。"""
     lines = []
     for s in cfg.servers:
-        one = section(s.name, "一句话")
+        one = section(s.name, "一句话").split("\n\n")[0]
+        one = " ".join(l.lstrip("- ").strip() for l in one.splitlines())
+        if len(one) > 60:
+            cut = max(one.find("。", 0, 60), one.find("；", 0, 60))
+            one = one[:cut + 1] if cut > 15 else one[:60] + "……"
         rec = [l.strip() for l in section(s.name, "勘察记录").splitlines() if re.match(r"^- \d{4}-\d\d-\d\d", l.strip())]
         when = rec[-1][2:12] if rec else "还没勘察"
         lines.append(f"- {s.name}（{', '.join(s.roots)}）：{one or '还没勘察'} [{when}]")
