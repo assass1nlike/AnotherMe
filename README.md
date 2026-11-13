@@ -25,6 +25,14 @@
 - 联网：`web_search` 走模型服务端的网页搜索，返回带来源链接的摘要。
 - 飞书日程：`feishu_agenda`、`feishu_upcoming`、`feishu_search`，通过本机 `lark-cli` 查询。先运行 `lark-cli auth login`，日历还需要 `calendar:calendar.event:read` 权限。
 
+## 服务器档案
+
+每台服务器一份档案（`data/servers/<服务器>.md`），回答“这台机器上有什么、哪些还在动、哪些可以清理”，和项目档案互补：项目档案回答“这个项目做到哪了”。
+
+`survey_server` 一次登录收齐硬件（GPU 型号和数量、核数、内存）、各挂载点用量、各目录体积和最后修改时间、git 仓库的最近提交、tmux 会话和它的工作目录、正在跑的进程（含工作目录）、conda 环境、最近两周有改动的文件，再整理进档案。一台约一分钟。档案分一句话、机器、存储、目录与内容、活跃的工作、环境与工具、可能是废弃的、待确认、勘察记录几节；勘察记录只追加，其余节只改受影响的，旧版本在 `data/servers/.history/`。
+
+这些机器多由多人共用，档案只记 zangyihe 名下的内容，别人的目录只记名字和大致活动。
+
 ## 项目档案
 
 助手对每个项目的了解记在一份项目档案里（`data/projects/<项目>.md`），分为一句话、研究问题与假设、方法、目前的结论、正在跑的实验、卡点与待解决、决策记录、下一步、待确认、历史几节，结论都标明出处（exps.md 的哪一节、哪个 commit、哪天的对话）。档案有三个更新来源：
@@ -74,6 +82,7 @@ copy config.example.toml config.toml
 
 - `workbench/core.py`：数据和业务逻辑，存储在 `data/workbench.db`（SQLite），档案在 `data/profile.md`。
 - `workbench/agent.py`：助手的提示词和工具。
+- `workbench/survey.py`：服务器勘察和服务器档案（`data/servers/`）。
 - `workbench/memory.py`：项目档案的建立、同步和沉淀。
 - `workbench/llm.py`：对两种模型接口的封装。
 - `workbench/remote.py`：通过 ssh 只读地查看服务器。

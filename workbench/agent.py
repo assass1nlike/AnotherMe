@@ -7,7 +7,7 @@ from datetime import datetime
 
 from checklist import store as checklist
 
-from . import chats, core, feishu, llm, memory, qq_export, remote, sessions, sources, websearch
+from . import chats, core, feishu, llm, memory, qq_export, remote, sessions, sources, survey, websearch
 from .config import Config
 
 SYSTEM = """你是用户的个人工作助手，角色是“第二个我”：了解用户的科研项目、工作习惯和状态，帮用户规划每个工作日、记录每次切换，并在用户回到一件事时帮用户快速接上。用户是做科研的，项目大多在远程服务器上，实验常在 tmux 里跑。用户的痛点是一件事做久了会腻、想换，作息不规律。
@@ -61,6 +61,10 @@ SYSTEM = """你是用户的个人工作助手，角色是“第二个我”：�
 5. 整理收件箱：给每条建议归到哪个项目（add_task）或删掉，用户确认后执行。
 6. 发现值得写进个人档案的规律（需要多个工作日的证据）时提出来，用户确认后再改。
 end_day 之后，系统会在后台把今天对话里关于各项目的信息沉淀进项目档案，不用你手动写。
+
+# 服务器档案
+每台服务器有一份档案（data/servers/），写着机器配置、磁盘用量、各目录是什么、哪些项目还在动、哪些像是废弃的。用户问起某台机器上有什么、要整理或清理时，先读 server_dossier；档案还没建、或者机器改动较大时用 survey_server 重新勘察（一台约一分钟，会把结果整理进档案）。三台机器的情况要以档案为准，不要凭印象。
+项目档案回答“这个项目做到哪了”，服务器档案回答“这台机器上有什么”。两者都要用。
 
 # 项目档案的用法
 每个项目有一份档案，记录研究问题、方法、结论（带出处）、正在跑的实验、卡点、决策和下一步。今天计划里的项目和当前任务的项目，档案全文已经放在上面；其他项目只有一句话摘要，需要时用 get_dossier 读全文。
@@ -133,6 +137,10 @@ TOOLS = [
      "parameters": _schema({"server": S}, ["server"])},
     {"name": "scan_projects", "description": "扫描服务器上的 git 仓库，按最近提交排序，标出是否有 exps.md。",
      "parameters": _schema({"server": S}, ["server"])},
+    {"name": "survey_server", "description": "勘察一台服务器：收集硬件、磁盘、各目录体积、仓库、tmux 和最近两周的改动，整理进服务器档案（data/servers/）。一台约一分钟。",
+     "parameters": _schema({"server": S, "note": {**S, "description": "这次特别关注什么，可省"}}, ["server"])},
+    {"name": "server_dossier", "description": "读服务器档案全文。不给 server 时列出各服务器的一句话摘要。",
+     "parameters": _schema({"server": S})},
     {"name": "project_activity", "description": "服务器上某个项目最近的 git 提交、未提交改动和 exps.md 末尾。",
      "parameters": _schema({"server": S, "path": S, "since": {**S, "description": "如 '3 days ago'、'2026-11-01'"}},
                            ["server", "path"])},
@@ -299,6 +307,9 @@ class Agent:
             case "write_profile": core.write_profile(a["content"]); return "ok"
             case "server_status": return _dump(remote.status(c, a["server"], max_age=0))
             case "scan_projects": return _dump(remote.scan_projects(c, a["server"]))
+            case "survey_server": return survey.survey(c, a["server"], a.get("note", ""))
+            case "server_dossier":
+                return survey.read(a["server"]) if a.get("server") else survey.listing(c)
             case "project_activity": return _dump(remote.project_activity(c, a["server"], a["path"], a.get("since", "3 days ago")))
             case "read_remote_file":
                 return _dump(remote.read_file(c, a["server"], a["path"], a.get("lines", 120),

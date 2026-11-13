@@ -29,7 +29,8 @@ api_key = ""
 api_key_env = "OPENAI_API_KEY"
 
 # 服务器用本机 ~/.ssh/config 里的 Host 名连接，需要免密登录
-# roots 是放项目的目录，用于扫描项目
+# roots 是放项目的目录，用于扫描项目；服务器档案（survey_server）按 roots 勘察各目录
+# 一个机器的工作区分散在多个挂载点时，全部列上，例如 roots = ["/data1/zangyihe", "/data3/zangyihe"]
 [[servers]]
 name = "147"
 host = "101.6.88.147"
@@ -38,7 +39,7 @@ roots = ["/data2/zangyihe"]
 [[servers]]
 name = "tstar_003"
 host = "tstar_003"
-roots = ["/data3/zangyihe"]
+roots = ["/data1/zangyihe", "/data3/zangyihe"]
 
 [app]
 port = 8765
