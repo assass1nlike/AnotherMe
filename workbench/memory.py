@@ -205,7 +205,9 @@ def _update(cfg: Config, name: str, dossier: str, material: str, source: str, ru
             index[title][1] = body
             applied += 1
     if not applied:
-        raise RuntimeError("模型返回的内容里没有可识别的档案节，已保留原档案")
+        # 某一段模型没按格式给出节（常见于“这段没新东西”却没说“无变化”）。
+        # 当这段没有变化继续往下走，不要让整次建档因为一段而失败。
+        return dossier
     # 统一空行格式，避免每次合并都产生只有空行的改动
     return head.strip() + "\n\n" + "".join(f"## {t}\n\n{b.strip()}\n\n" if b.strip() else f"## {t}\n\n" for t, b in secs)
 
