@@ -33,6 +33,12 @@
 
 这些机器多由多人共用，档案只记 zangyihe 名下的内容，别人的目录只记名字和大致活动。
 
+## 提问与长期记忆
+
+助手对自己和研究的认识不完整，靠不停向用户提问补。问题汇在 `data/questions.db`，来源有三个：项目档案和服务器档案的“待确认”一节、个人档案还空着的节、对话里发现但当场不适合问的缺口（`add_question`）。
+
+开工时助手取出 1 到 2 个问题，跟今天的计划一起问。排序是先研究上的决定和个人习惯，服务器上的琐事垫后；能从机器上查到答案的问题（比如“这个目录是什么”）不入库，交给勘察脚本自己查。问过的至少隔一天再问，答过的用 `answer_question` 记录，答案写回对应档案：个人档案的写进相应一节，项目和服务器档案的进“已确认”，下次同步时并进正文。
+
 ## 项目档案
 
 助手对每个项目的了解记在一份项目档案里（`data/projects/<项目>.md`），分为一句话、研究问题与假设、方法、目前的结论、正在跑的实验、卡点与待解决、决策记录、下一步、待确认、历史几节，结论都标明出处（exps.md 的哪一节、哪个 commit、哪天的对话）。档案有三个更新来源：
@@ -83,6 +89,7 @@ copy config.example.toml config.toml
 - `workbench/core.py`：数据和业务逻辑，存储在 `data/workbench.db`（SQLite），档案在 `data/profile.md`。
 - `workbench/agent.py`：助手的提示词和工具。
 - `workbench/survey.py`：服务器勘察和服务器档案（`data/servers/`）。
+- `workbench/ask.py`：提问队列和回答的归档。
 - `workbench/memory.py`：项目档案的建立、同步和沉淀。
 - `workbench/llm.py`：对两种模型接口的封装。
 - `workbench/remote.py`：通过 ssh 只读地查看服务器。
