@@ -252,7 +252,7 @@ def _collect_jobs(s):
 
 @app.get("/api/servers")
 def servers(fresh: bool = False):
-    # 一台一台来。147 通过 tstar_out 那台跳板机，两台并发会撞上跳板的连接限流
+    # 一台一台来。tstar_002 通过 tstar_out 那台跳板机，两台并发会撞上跳板的连接限流
     return [_server_jobs(s, fresh) for s in cfg.servers]
 
 

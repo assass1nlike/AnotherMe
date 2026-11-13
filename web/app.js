@@ -351,7 +351,9 @@ async function renderServers(fresh = false) {
   box.innerHTML = list.map((s) => {
     if (!s.ok) return `<div class="server"><div class="name">${esc(s.server)}</div><p class="err">${esc(s.error)}</p></div>`;
     const gpusData = s.task_gpus && s.task_gpus.length ? s.task_gpus : s.gpus;
-    const busyN = gpusData.filter((g) => g.util > 10).length;
+    // 占着显存但没在算（比如别人的 vLLM 挂着）也算在用，不然会显示成空卡
+    const inUse = (g) => g.util > 10 || g.mem > g.total * 0.05;
+    const busyN = gpusData.filter(inUse).length;
     const segsOf = (g) => (g.segs && g.segs.length ? g.segs : [{ color: "var(--faint)", mem_frac: g.mem / g.total, util_frac: 1 }]);
     const gpus = gpusData.map((g) => {
       const memBars = segsOf(g).map((x) =>
@@ -363,7 +365,7 @@ async function renderServers(fresh = false) {
         <div class="mem stack">${memBars}</div><div class="util stack">${utilBars}</div></div>`;
     }).join("");
     const short = (p) => p.split("/").filter(Boolean).slice(-2).join("/");
-    return `<div class="server"><div class="name">${esc(s.server)}<small>${busyN}/${gpusData.length} 张卡在跑</small></div>
+    return `<div class="server"><div class="name">${esc(s.server)}<small>${busyN ? `${busyN}/${gpusData.length} 张卡在用` : `全部 ${gpusData.length} 张空闲`}</small></div>
       <div class="gpus">${gpus}</div><div class="legend">底色是显存，中间细条是利用率</div></div>`;
   }).join("");
 }

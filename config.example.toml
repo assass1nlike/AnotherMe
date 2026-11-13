@@ -34,7 +34,7 @@ api_key_env = "OPENAI_API_KEY"
 # roots 是放项目的目录，用于扫描项目；服务器档案（survey_server）按 roots 勘察各目录
 # 一个机器的工作区分散在多个挂载点时，全部列上，例如 roots = ["/data1/zangyihe", "/data3/zangyihe"]
 [[servers]]
-name = "147"
+name = "tstar_002"
 host = "101.6.88.147"
 roots = ["/data2/zangyihe"]
 
