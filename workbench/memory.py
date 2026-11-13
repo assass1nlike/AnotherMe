@@ -10,7 +10,7 @@ import re
 import threading
 from datetime import datetime
 
-from . import core, llm, remote
+from . import core, llm, localrepo, remote
 from .config import Config
 
 CHUNK = 60_000  # 每次交给模型的材料字符数上限
@@ -165,6 +165,9 @@ def _split(text: str) -> tuple[str, list[list[str]]]:
     if text.lstrip().startswith(("{", "[")):
         try:
             data = json.loads(text)
+            if isinstance(data, dict) and not any(k in data for k in ("sections", "content", "body")):
+                # {"一句话": "...", "方法": "..."} 这种按节名做键的形式
+                data = [{"name": k, "content": v} for k, v in data.items()]
             raw = data.get("sections") if isinstance(data, dict) else data
             secs = [{"name": s.get("name") or s.get("title") or "", "content": s.get("content") or s.get("body") or ""}
                     for s in raw if isinstance(s, dict)]
@@ -219,7 +222,7 @@ def _read_codex(cfg: Config, name: str, p: dict, dossier: str, since: float) -> 
     if not cfg.codex:
         return dossier, 0
     _progress(name, "提取 Codex 对话记录")
-    rows = remote.codex_dialogue(cfg, p["server"], p["path"], since)
+    rows = _api(p["server"]).codex_dialogue(cfg, p["path"], since)
     chunks = _chunks(_dialogue(rows), CODEX_CHUNK, r"\n\n(?=\[\d{4}-\d\d-\d\d \d\d:\d\d (?:用户|Codex)\])")
     for i, ch in enumerate(chunks, 1):
         _progress(name, f"通读 Codex 对话，第 {i}/{len(chunks)} 段")
@@ -250,18 +253,24 @@ def _exps_diff(name: str, text: str) -> str:
     return "\n".join(lines)
 
 
+def _api(server: str | None):
+    """服务器上的项目走 ssh，本机的项目直接读写。两边的函数名一样。"""
+    return localrepo if localrepo.is_local(server) else remote
+
+
 def build(cfg: Config, name: str):
     """首次建档：通读说明文档、提交历史、整份 exps.md 和全部 Codex 对话。"""
     p = core.get_project(name)
-    if not (p["server"] and p["path"]):
-        raise core.Error(f"项目 {name} 没有设置服务器和路径")
+    if not p["path"]:
+        raise core.Error(f"项目 {name} 没有设置路径")
+    r = _api(p["server"])
     started = core.now()
-    commit = remote.head_commit(cfg, p["server"], p["path"])
+    commit = r.head_commit(cfg, p["path"])
     dossier = read(name)
     _progress(name, "读取说明文档和提交历史")
-    dossier = _update(cfg, name, dossier, remote.overview(cfg, p["server"], p["path"]), "项目目录、说明文档和提交历史")
+    dossier = _update(cfg, name, dossier, r.overview(cfg, p["path"]), "项目目录、说明文档和提交历史")
     write(name, dossier)
-    exps = remote.read_whole(cfg, p["server"], f"{p['path']}/exps.md")
+    exps = r.read_whole(cfg, p["path"] + ("" if localrepo.is_local(p["server"]) else "/exps.md"))
     chunks = _chunks(exps)
     for i, ch in enumerate(chunks, 1):
         _progress(name, f"通读 exps.md，第 {i}/{len(chunks)} 段")
@@ -276,16 +285,17 @@ def build(cfg: Config, name: str):
 def sync(cfg: Config, name: str) -> str:
     """增量同步：只读上次同步以来的新提交、exps.md 的改动和新的 Codex 对话。从没同步过、或历史被改写时改为完整建档。"""
     p = core.get_project(name)
-    if not (p["server"] and p["path"]):
-        raise core.Error(f"项目 {name} 没有设置服务器和路径")
-    if not p["synced_commit"] or not remote.has_commit(cfg, p["server"], p["path"], p["synced_commit"]):
+    if not p["path"]:
+        raise core.Error(f"项目 {name} 没有设置路径")
+    r = _api(p["server"])
+    if not p["synced_commit"] or not r.has_commit(cfg, p["path"], p["synced_commit"]):
         return build(cfg, name)
     started = core.now()
-    commit = remote.head_commit(cfg, p["server"], p["path"])
+    commit = r.head_commit(cfg, p["path"])
     _progress(name, "读取新的提交和 exps.md 改动")
-    log_and_stat = remote.changes_since(cfg, p["server"], p["path"], p["synced_commit"])
+    log_and_stat = r.changes_since(cfg, p["path"], p["synced_commit"])
     log = log_and_stat.split("## 改动文件统计", 1)[0].replace("## 新提交", "").strip()
-    exps = remote.read_whole(cfg, p["server"], f"{p['path']}/exps.md")
+    exps = r.read_whole(cfg, p["path"] + ("" if localrepo.is_local(p["server"]) else "/exps.md"))
     exps_diff = _exps_diff(name, exps)
     dossier = read(name)
     if log or exps_diff:
