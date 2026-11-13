@@ -29,7 +29,7 @@ OUT = DATA / "qq"
 
 # SQLCipher 的几种常见参数组合：(KDF, 迭代次数, 每页末尾保留字节)。
 # QQ NT 各版本用过不同的组合，逐个试，能解出 SQLite 头部的那组就是对的。
-PARAMS = [("sha512", 4000, 80), ("sha1", 4000, 36), ("sha1", 4000, 48),
+PARAMS = [("sha512", 4000, 80), ("sha1", 4000, 48), ("sha1", 64000, 48),
           ("sha512", 64000, 80), ("sha512", 256000, 80)]
 MAGIC = b"SQLite format 3\x00"
 
@@ -63,15 +63,19 @@ def _valid(mac: bytes, raw: bytes, number: int, alg: str, reserve: int) -> bool:
     tag = hmac.new(mac, raw[start:body_end + 16] + struct.pack("<I", number),
                    hashlib.sha512 if alg == "sha512" else hashlib.sha1).digest()
     n = 64 if alg == "sha512" else 20
-    return hmac.compare_digest(tag[:n], raw[body_end + 16:body_end + 16 + n])
+    # 页布局：密文（到 body_end）、16 字节 IV、HMAC 余下部分
+    return hmac.compare_digest(tag[:n], raw[body_end + 16:PAGE][:n])
 
 
 def _page_ok(raw: bytes, enc: bytes, reserve: int) -> bool:
     """解密后用 SQLite 页头做结构检查：合法的页在偏移 0 处是 B-tree 类型字节。"""
-    iv = raw[PAGE - reserve:PAGE - reserve + 16]
-    d = Cipher(algorithms.AES(enc), modes.CBC(iv)).decryptor()
-    plain = d.update(raw[0:PAGE - reserve]) + d.finalize()
-    return plain[0] in (0x02, 0x05, 0x0A, 0x0D) and plain[3] == 0x10
+    try:
+        iv = raw[PAGE - reserve:PAGE - reserve + 16]
+        d = Cipher(algorithms.AES(enc), modes.CBC(iv)).decryptor()
+        plain = d.update(raw[0:PAGE - reserve]) + d.finalize()
+    except ValueError:  # 保留字节数和页大小对不上，这组参数不成立
+        return False
+    return plain[0] in (0x02, 0x05, 0x0A, 0x0D) and plain[1] == 0 and plain[2] == 0
 
 
 def _params(key: bytes, body: bytes) -> tuple[str, int, int, bytes]:
