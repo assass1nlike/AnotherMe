@@ -256,6 +256,7 @@ class Agent:
                 for p in core.list_projects():
                     if p["synced_commit"]:
                         memory.run_job(c, p["name"], "sync", memory.sync)
+                survey.refresh_stale(c)
                 return _dump(day)
             case "set_available": core.set_available(a["minutes"]); return "ok"
             case "add_task": return _dump(core.add_task(a["title"], a.get("project"), a.get("done_when", ""), a.get("estimate_min")))

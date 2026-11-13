@@ -181,6 +181,29 @@ def survey(cfg: Config, server: str, note: str = "") -> str:
     return f"{server} 勘察完成，档案在 {path(server)}"
 
 
+def stale(server: str, days: int = 7) -> bool:
+    """档案超过 days 天没勘察过，或者根本没有档案。"""
+    if not path(server).exists():
+        return True
+    ts = path(server).stat().st_mtime
+    return time.time() - ts > days * 86400
+
+
+def refresh_stale(cfg: Config, days: int = 7):
+    """开工时在后台把过期的服务器档案勘察一遍。"""
+    import threading
+
+    def work():
+        for s in cfg.servers:
+            if stale(s.name, days):
+                try:
+                    survey(cfg, s.name)
+                except Exception as e:
+                    _cache[s.name] = {"error": str(e)}
+
+    threading.Thread(target=work, daemon=True).start()
+
+
 def listing(cfg: Config) -> str:
     """给提示词用的简短摘要：每台机器一句话和最后一次勘察时间。"""
     lines = []
