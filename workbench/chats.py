@@ -1,11 +1,10 @@
-"""微信聊天记录的只读访问。
+"""微信和 QQ 聊天记录的只读访问。
 
-微信自己的库是加密的，这里读的是 WeChatDataAnalysis 解密出来的副本
-（默认在 %APPDATA%\\wechat-data-analysis-desktop\\output\\databases\\<微信号>）。副本只到上次用它解密的时间，
-之后的消息要重新解密才有，所以每次返回都带上副本的时间。
+微信的库是加密的，每次查询前由 wechat_db.py 把有变化的库解到 data/wechat/<微信号>/，这里读解出来的副本。
+解不了时（比如密钥失效）退回 WeChatDataAnalysis 以前解出的旧副本，并在返回里说明记录只到什么时候。
 
 库的结构：会话列表在 session.db 的 SessionTable，联系人名字在 contact.db，
-消息在 message_0.db 里按会话分表，表名是 Msg_ 加会话 id 的 md5，较长的内容用 zstd 压缩。
+消息在 message_0.db、message_1.db…… 里按会话分表，表名是 Msg_ 加会话 id 的 md5，较长的内容用 zstd 压缩。
 """
 
 import hashlib
@@ -17,6 +16,7 @@ from pathlib import Path
 
 import zstandard
 
+from . import wechat_db
 from .config import Config
 
 # 消息类型的低 32 位：1 文本，3 图片，34 语音，43 视频，47 表情，49 链接、文件、引用等，10000 系统提示
@@ -29,25 +29,26 @@ class Unavailable(Exception):
     pass
 
 
-def _dir(cfg: Config) -> Path:
+def _source(cfg: Config) -> tuple[Path, str]:
+    """返回（明文库所在目录，要放在结果最前面的说明）。读到的是最新记录时说明为空。"""
     custom = cfg.chats.get("wechat", {}).get("db")
     if custom:
-        return Path(custom)
+        return Path(custom), ""
+    try:
+        return wechat_db.refresh(cfg), ""
+    except (wechat_db.Error, OSError) as e:
+        reason = str(e)
     root = Path(os.environ.get("APPDATA", "")) / "wechat-data-analysis-desktop" / "output" / "databases"
     found = [p for p in root.glob("*") if (p / "session.db").exists()] if root.is_dir() else []
     if not found:
-        raise Unavailable("没有找到微信的解密副本。先用 WeChatDataAnalysis 解密一次，"
-                          "或在 config.toml 的 [chats.wechat] 里用 db 指明解密后的目录")
-    return max(found, key=lambda p: (p / "session.db").stat().st_mtime)
+        raise Unavailable(f"读不了微信：{reason}")
+    d = max(found, key=lambda p: (p / "session.db").stat().st_mtime)
+    t = datetime.fromtimestamp((d / "message_0.db").stat().st_mtime)
+    return d, f"（最新的微信记录解密失败：{reason}。下面是旧副本，只到 {t:%Y-%m-%d %H:%M}）\n"
 
 
 def _open(d: Path, name: str) -> sqlite3.Connection:
     return sqlite3.connect(f"file:{(d / name).as_posix()}?mode=ro&immutable=1", uri=True)
-
-
-def _stamp(d: Path) -> str:
-    t = datetime.fromtimestamp((d / "message_0.db").stat().st_mtime)
-    return f"（微信记录只到 {t:%Y-%m-%d %H:%M}，之后的消息要重新解密才能看到）"
 
 
 def _names(d: Path) -> dict[str, str]:
@@ -89,7 +90,7 @@ def _text(kind: int, compressed, content) -> str:
 
 def chats(cfg: Config, days: int = 7, limit: int = 40) -> str:
     """最近 days 天有消息的会话，新的在前。"""
-    d = _dir(cfg)
+    d, note = _source(cfg)
     names = _names(d)
     cutoff = (datetime.now() - timedelta(days=days)).timestamp()
     con = _open(d, "session.db")
@@ -101,16 +102,15 @@ def chats(cfg: Config, days: int = 7, limit: int = 40) -> str:
     for username, ts, summary, unread in rows:
         if username in PLACEHOLDERS:
             continue
-        line = (f"{datetime.fromtimestamp(ts):%m-%d %H:%M} {names.get(username, username)}（{username}）"
-                + (f"，{unread} 条未读" if unread else "")
-                + f"：{(summary or '').replace(chr(10), ' ')[:80]}")
-        lines.append(line)
-    return _stamp(d) + "\n" + ("\n".join(lines) or f"最近 {days} 天没有消息")
+        summary = re.sub(r"^[A-Za-z0-9_@.-]+:\n", "", summary or "").replace("\n", " ")  # 群消息前的发送者 id
+        lines.append(f"{datetime.fromtimestamp(ts):%m-%d %H:%M} {names.get(username, username)}（{username}）"
+                     + (f"，{unread} 条未读" if unread else "") + f"：{summary[:80]}")
+    return note + ("\n".join(lines) or f"最近 {days} 天没有消息")
 
 
 def messages(cfg: Config, chat: str, days: int = 7, limit: int = 200, query: str = "") -> str:
     """读一个会话的消息。chat 是联系人或群的名字（子串匹配）或微信 id；query 只留包含它的消息。"""
-    d = _dir(cfg)
+    d, note = _source(cfg)
     names = _names(d)
     aliases = _aliases(d)
     me = d.name
@@ -125,35 +125,35 @@ def messages(cfg: Config, chat: str, days: int = 7, limit: int = 200, query: str
     if len(hits) > 1:
         return "有多个会话匹配，请指明：" + "；".join(f"{names.get(u, u)}（{u}）" for u in hits[:10])
     target = hits[0]
-    con = _open(d, "message_0.db")
     table = "Msg_" + hashlib.md5(target.encode()).hexdigest()
-    exists = con.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone()
-    if not exists:
-        con.close()
-        return _stamp(d) + f"\n{names.get(target, target)} 在副本里没有消息"
-    senders = dict(con.execute("SELECT rowid, user_name FROM Name2Id"))
     cutoff = (datetime.now() - timedelta(days=days)).timestamp()
-    rows = con.execute(f'SELECT create_time, real_sender_id, local_type, WCDB_CT_message_content, '
-                       f'message_content FROM "{table}" WHERE create_time >= ? '
-                       f'ORDER BY create_time DESC', (cutoff,)).fetchall()
-    con.close()
+    rows = []  # 一个会话的消息可能分散在几个 message 库里，发送者编号是每个库各自的
+    for f in sorted(d.glob("message_[0-9]*.db")):
+        con = _open(d, f.name)
+        if con.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone():
+            senders = dict(con.execute("SELECT rowid, user_name FROM Name2Id"))
+            found = con.execute(f'SELECT create_time, real_sender_id, local_type, WCDB_CT_message_content, '
+                                f'message_content FROM "{table}" WHERE create_time >= ?', (cutoff,))
+            rows += [(ts, senders.get(sender, ""), kind, compressed, content)
+                     for ts, sender, kind, compressed, content in found]
+        con.close()
+    rows.sort(key=lambda r: r[0], reverse=True)
     lines = []
-    for ts, sender, kind, compressed, content in rows:
+    for ts, who, kind, compressed, content in rows:
         text = re.sub(r"^[A-Za-z0-9_@.-]+:\n", "", _text(kind, compressed, content))  # 群消息正文前的发送者 id
         if query and query.lower() not in text.lower():
             continue
-        who = senders.get(sender, "")
         label = "我" if who == me else names.get(who, who)
         lines.append(f"{datetime.fromtimestamp(ts):%m-%d %H:%M} {label}：{text[:500]}")
         if len(lines) >= limit:
             break
     head = f"{names.get(target, target)}，最近 {days} 天" + (f"含“{query}”的" if query else "")
     head += f" {len(lines)} 条消息，旧的在前。"
-    return _stamp(d) + "\n" + head + "\n" + "\n".join(reversed(lines))
+    return note + head + "\n" + "\n".join(reversed(lines))
 
 
 # ---------- QQ ----------
-# QQ 的消息库是 SQLCipher 加密的，读不了；这里走 NapCat 的 OneBot HTTP 接口，只能看最近会话，没有历史消息。
+# QQ 的消息库是 SQLCipher 加密的，本机没有它的密钥；这里走 NapCat 的 OneBot HTTP 接口，只看最近会话。
 
 def _onebot(cfg: Config, action: str, params: dict) -> dict:
     import json
@@ -171,7 +171,7 @@ def _onebot(cfg: Config, action: str, params: dict) -> dict:
 def qq_chats(cfg: Config, limit: int = 30) -> str:
     c = cfg.chats.get("qq", {})
     if not c.get("address"):
-        return ("QQ 没有配置。QQ 的消息库是加密的，只能通过 NapCat 的 OneBot 接口读："
+        return ("QQ 没有配置。QQ 的消息库是加密的，目前只能通过 NapCat 的 OneBot 接口读："
                 "在 NapCat 的 WebUI 里开一个 HTTP 服务，把地址和 token 填到 config.toml 的 [chats.qq]")
     try:
         data = _onebot(cfg, "get_recent_contact", {"count": limit})

@@ -59,9 +59,14 @@ corner = "top-right"
 hotkey = "ctrl+alt+l"
 width = 320
 
-# 微信（只读）：WeChatDataAnalysis 导出后的解密库目录。留空时自动找 %APPDATA%\wechat-data-analysis-desktop\output\databases
+# 微信（只读）：查询时自动解密到 data/wechat/。下面三项一般都留空
+# keys：WeChatDataAnalysis 保存的 account_keys.json，默认在 %APPDATA%\wechat-data-analysis-desktop\output
+# storage：微信的 db_storage 目录，默认用密钥文件里记的那个
+# db：填了就不解密，直接读这个目录里已经解好的库
 [chats.wechat]
-wechat_db = ""
+keys = ""
+storage = ""
+db = ""
 
 # QQ（只读）：NapCat 的 OneBot HTTP 接口，在 NapCat 的 WebUI 里开启，然后把地址和 token 填这里
 [chats.qq]

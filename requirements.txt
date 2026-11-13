@@ -4,3 +4,4 @@ anthropic
 openai
 pywebview
 zstandard
+cryptography
