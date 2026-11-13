@@ -50,7 +50,7 @@ async function refresh() {
   renderHeader(); renderThread(); renderNow(); renderPlan(); renderInbox(); renderProjects();
   renderAsks();
   if (!$("model").options.length) {
-    for (const m of S.models) $("model").add(new Option(m, m));
+    for (const m of S.models) $("model").add(new Option(m.label || m.name, m.name));
     $("model").value = localStorage.getItem("model") || S.default_model;
   }
 }

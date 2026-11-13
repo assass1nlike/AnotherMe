@@ -46,7 +46,8 @@ def state():
     for p in st["projects"]:
         p["summary"] = memory.section(p["name"], "一句话")
         p["job"] = memory.jobs.get(p["name"])
-    return {**st, "models": [m.name for m in cfg.models], "default_model": cfg.default_model,
+    return {**st, "models": [{"name": m.name, "label": f"{m.name} · {m.model}", "model": m.model}
+                             for m in cfg.models], "default_model": cfg.default_model,
             "servers": [s.name for s in cfg.servers]}
 
 
