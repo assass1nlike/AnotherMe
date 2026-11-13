@@ -35,7 +35,7 @@ SYSTEM = """你是用户的个人工作助手，角色是“第二个我”：�
 # 流程
 
 ## 建档
-档案里还有“未建档”标记时要建档：用 next_questions 取问题，分几组问（身份与方向、手上的项目和各自进展、工作习惯、近期状态），一次只问一组，答完用 answer_question 记录。项目可以先用 scan_projects 扫服务器，列出最近活跃的仓库请用户确认哪些是在做的项目，确认后用 upsert_project 建好（填 server 和 path），再调 sync_project 在后台为它建立项目档案（每个项目要几分钟，不用等）。个人档案的草稿给用户看，确认后用 write_profile 写入（去掉“未建档”标记）。
+档案里还有“未建档”标记时要建档：用 next_questions 取问题，分几组问（身份与方向、手上的项目和各自进展、工作习惯、近期状态），一次只问一组，答完用 answer_question 记录。项目可以先用 scan_projects 扫服务器，列出最近活跃的仓库请用户确认哪些是在做的项目，确认后用 upsert_project 建好（填 server 和 path）；用户本机上的项目 server 留空，path 填本机路径，再调 sync_project 在后台为它建立项目档案（每个项目要几分钟，不用等）。个人档案的草稿给用户看，确认后用 write_profile 写入（去掉“未建档”标记）。
 建档可以分几次完成，不要挡住当天的工作：用户说开工时照常 start_day 开始计时，先把今天要做的事定下来，建档穿插在空档里做。
 
 ## 开工
@@ -145,7 +145,7 @@ TOOLS = [
     {"name": "recent_days", "description": "最近几个工作日的摘要：用时、切换原因、复盘。", "parameters": _schema({"n": I})},
     {"name": "add_inbox", "description": "收件箱里记一条。", "parameters": _schema({"text": S}, ["text"])},
     {"name": "close_inbox", "description": "把收件箱里的一条标为已处理。", "parameters": _schema({"item_id": I}, ["item_id"])},
-    {"name": "upsert_project", "description": "新建或修改项目。server 是服务器名，path 是项目在服务器上的路径，status 为 active 或 archived。只传要改的字段。",
+    {"name": "upsert_project", "description": "新建或修改项目。server 是服务器名；本机的项目留空或写 local，此时 path 是本机路径（如 D:/user/...）。status 为 active 或 archived。只传要改的字段。",
      "parameters": _schema({"name": S, "server": S, "path": S, "status": S}, ["name"])},
     {"name": "get_dossier", "description": "读取项目档案全文和同步状态。", "parameters": _schema({"name": S}, ["name"])},
     {"name": "write_dossier", "description": "覆盖写入项目档案（完整 markdown，保持原有各节）。旧版本会自动备份。",
@@ -269,7 +269,8 @@ def _memory_overview(cfg: Config) -> str:
     if idx:
         for x in idx:
             note = f"同步于 {x['synced'][:10]}" if x["synced"] else "还没建档"
-            lines.append(f"项目档案 {x['name']}（{x['server']}:{x['path']}，{note}，{x['chars']} 字）："
+            where = f"{x['server']}:{x['path']}" if x["server"] else f"本机 {x['path']}"
+            lines.append(f"项目档案 {x['name']}（{where}，{note}，{x['chars']} 字）："
                          f"{x['one'].splitlines()[0][:60] if x['one'] else '无摘要'}")
     else:
         lines.append("项目档案：一份都没有")
@@ -302,7 +303,7 @@ def _dossiers() -> str:
         full = {t["project"] for t in s["tasks"] if t["project"]}
     out, brief = [], []
     for p in core.list_projects():
-        where = f"{p['server']}:{p['path']}" if p["server"] else "未设路径"
+        where = f"{p['server']}:{p['path']}" if p["server"] else (f"本机 {p['path']}" if p["path"] else "未设路径")
         if p["name"] in full:
             out.append(f"## {p['name']}（{where}）{_sync_note(p)}\n\n{memory.read(p['name'])}")
         else:

@@ -222,7 +222,7 @@ def _read_codex(cfg: Config, name: str, p: dict, dossier: str, since: float) -> 
     if not cfg.codex:
         return dossier, 0
     _progress(name, "提取 Codex 对话记录")
-    rows = _api(p["server"]).codex_dialogue(cfg, p["path"], since)
+    rows = _api(cfg, p["server"]).codex_dialogue(cfg, p["path"], since)
     chunks = _chunks(_dialogue(rows), CODEX_CHUNK, r"\n\n(?=\[\d{4}-\d\d-\d\d \d\d:\d\d (?:用户|Codex)\])")
     for i, ch in enumerate(chunks, 1):
         _progress(name, f"通读 Codex 对话，第 {i}/{len(chunks)} 段")
@@ -253,9 +253,34 @@ def _exps_diff(name: str, text: str) -> str:
     return "\n".join(lines)
 
 
-def _api(server: str | None):
-    """服务器上的项目走 ssh，本机的项目直接读写。两边的函数名一样。"""
-    return localrepo if localrepo.is_local(server) else remote
+class _RemoteCtx:
+    """把 remote 的函数绑定到一台服务器，签名和 localrepo 一致。"""
+
+    def __init__(self, cfg: Config, server: str):
+        self.cfg, self.server = cfg, server
+
+    def head_commit(self, cfg, path):
+        return remote.head_commit(self.cfg, self.server, path)
+
+    def has_commit(self, cfg, path, commit):
+        return remote.has_commit(self.cfg, self.server, path, commit)
+
+    def overview(self, cfg, path):
+        return remote.overview(self.cfg, self.server, path)
+
+    def read_whole(self, cfg, path):
+        return remote.read_whole(self.cfg, self.server, path)
+
+    def changes_since(self, cfg, path, commit):
+        return remote.changes_since(self.cfg, self.server, path, commit)
+
+    def codex_dialogue(self, cfg, path, since=0, words=None):
+        return remote.codex_dialogue(self.cfg, self.server, path, since, words)
+
+
+def _api(cfg: Config, server: str | None):
+    """服务器上的项目走 ssh，本机的项目直接读写。两边签名一致。"""
+    return localrepo if localrepo.is_local(server) else _RemoteCtx(cfg, server)
 
 
 def build(cfg: Config, name: str):
@@ -263,7 +288,7 @@ def build(cfg: Config, name: str):
     p = core.get_project(name)
     if not p["path"]:
         raise core.Error(f"项目 {name} 没有设置路径")
-    r = _api(p["server"])
+    r = _api(cfg, p["server"])
     started = core.now()
     commit = r.head_commit(cfg, p["path"])
     dossier = read(name)
@@ -287,7 +312,7 @@ def sync(cfg: Config, name: str) -> str:
     p = core.get_project(name)
     if not p["path"]:
         raise core.Error(f"项目 {name} 没有设置路径")
-    r = _api(p["server"])
+    r = _api(cfg, p["server"])
     if not p["synced_commit"] or not r.has_commit(cfg, p["path"], p["synced_commit"]):
         return build(cfg, name)
     started = core.now()
