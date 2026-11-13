@@ -115,21 +115,21 @@ def _section(text: str, title: str) -> str:
     return m.group(1) if m else ""
 
 
-# 这些说法表明问题能从机器上查到答案，不该拿去问用户，交给勘察脚本补。
+# 服务器档案里的“待确认”全是机器上能查的技术疑点（空间在哪、为什么 0% 利用率），
+# 该由助手自己去查，不进问题队列。
+# 项目档案的“待确认”里混着研究上的决定，这些要问用户；技术性的词命中就跳过。
 MACHINE = ("未采集", "未测体积", "未测", "未列出", "未勘察", "未细分", "体积未测", "内容未",
-           "差额", "取错", "什么关系", "工作目录", "属于哪个", "是否真是")
+           "差额", "取错", "什么关系", "工作目录", "属于哪个", "是否真是", "nvidia-smi",
+           "GPU 占用", "du ", "df ", "利用率", "显存", "进程", "目录", "缓存", "环境")
 
 
 def harvest(cfg: Config) -> int:
-    """扫描各档案的“待确认”和空着的个人档案，新问题入库。返回新增条数。"""
-    from . import memory, survey
+    """扫描项目档案的“待确认”和空着的个人档案，新问题入库。返回新增条数。"""
+    from . import memory
     rows: list[tuple[str, str]] = []
     for p in core.list_projects():
         for q in _bullets(_section(memory.read(p["name"]), "待确认")):
             rows.append((q, f"project:{p['name']}"))
-    for s in cfg.servers:
-        for q in _bullets(_section(survey.read(s.name), "待确认")):
-            rows.append((q, f"server:{s.name}"))
     con = _db()
     added = 0
     for text, target in rows:
@@ -145,6 +145,8 @@ def harvest(cfg: Config) -> int:
                 "INSERT OR IGNORE INTO questions(text, norm, target, options, multi, created) VALUES(?,?,?,?,?,?)",
                 (q, _norm(q), f"profile#undefined#{sec}", json.dumps(opts, ensure_ascii=False), multi, core.now()))
             added += cur.rowcount
+    # 服务器来的问题作废：那些该助手自己查
+    con.execute("UPDATE questions SET status='gone' WHERE status='open' AND target LIKE 'server:%'")
     # 档案里已经删掉的问题（多半是已经答过并写进正文了）标为 gone，不再问
     live = {_norm(t) for t, _ in rows} | {_norm(q) for _, q, _, _ in SEEDS}
     for r in con.execute("SELECT id, norm FROM questions WHERE status='open'").fetchall():
