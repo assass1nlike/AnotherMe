@@ -72,6 +72,8 @@ Codex 会话由 `workbench/codex_extract.py` 在服务器上提取（只用 Pyth
 
 条目存在 `data/checklist/items.json`，每次增、删、改、移动都带着时间追加到 `history.jsonl`；改一条时，停手 2 秒或离开这一行才记一次，避免历史里全是半句话。主程序的助手每次对话都能看到当前条目，也能查编辑历史，但不会改它。角落、快捷键和宽度可以在 `config.toml` 的 `[checklist]` 里改（`corner` 取 `top-right`、`top-left`、`bottom-right`、`bottom-left`）。
 
+完整的使用说明在 `docs/manual.html`，用浏览器打开即可。
+
 ## 使用
 
 ```

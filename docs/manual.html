@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AnotherMe 使用说明</title>
+<style>
+:root {
+  --bg: #1a1e26;
+  --panel: #20252f;
+  --raise: #272d39;
+  --line: #2f3543;
+  --text: #d9dee7;
+  --muted: #8b94a5;
+  --faint: #5c6476;
+  --accent: #9fc0ea;
+  --warm: #d0a86a;
+  --radius: 6px;
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  font-size: 15px;
+  color: var(--text);
+  background: var(--bg);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; line-height: 1.75; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+.layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); min-height: 100vh; }
+main, .layout > * { min-width: 0; }
+nav {
+  position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  background: var(--panel); border-right: 1px solid var(--line); padding: 22px 18px;
+}
+nav .brand { font-weight: 600; font-size: 16px; margin-bottom: 4px; }
+nav .sub { color: var(--faint); font-size: 12px; margin-bottom: 18px; }
+nav a { display: block; color: var(--muted); font-size: 13.5px; padding: 4px 0; }
+nav a:hover { color: var(--text); text-decoration: none; }
+nav .group { color: var(--faint); font-size: 11.5px; letter-spacing: .06em; margin: 16px 0 4px; }
+
+main { padding: 40px 56px 120px; max-width: 860px; overflow-wrap: break-word; }
+h1 { font-size: 26px; font-weight: 600; margin: 0 0 6px; }
+h2 { font-size: 19px; font-weight: 600; margin: 44px 0 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+h3 { font-size: 15.5px; font-weight: 600; margin: 24px 0 6px; color: var(--accent); }
+p { margin: 8px 0; }
+.lead { color: var(--muted); margin-bottom: 8px; }
+code {
+  font-family: "Cascadia Mono", "Consolas", monospace; font-size: 13px;
+  background: var(--raise); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px;
+}
+pre {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 12px 16px; overflow-x: auto; font-size: 13px; line-height: 1.6;
+}
+pre code { background: none; border: 0; padding: 0; }
+ul, ol { margin: 8px 0; padding-left: 22px; }
+li { margin: 3px 0; }
+.note {
+  border-left: 2px solid var(--warm); background: var(--panel);
+  padding: 10px 16px; margin: 14px 0; border-radius: 0 var(--radius) var(--radius) 0;
+}
+.note b { color: var(--warm); font-weight: 600; }
+kbd {
+  font-family: inherit; font-size: 12.5px; background: var(--raise);
+  border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 6px;
+}
+table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 14px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 500; font-size: 13px; }
+
+@media (max-width: 760px) {
+  .layout { grid-template-columns: 1fr; }
+  nav { position: static; height: auto; max-height: 46vh; overflow-y: auto; padding: 16px 18px; }
+  nav .sub { margin-bottom: 8px; }
+  nav a { display: inline-block; margin-right: 14px; padding: 2px 0; }
+  nav .group { display: inline; margin: 0 8px 0 0; }
+  main { padding: 24px 20px 80px; }
+}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav>
+  <div class="brand">AnotherMe</div>
+  <div class="sub">使用说明</div>
+  <a href="#start">安装与启动</a>
+  <a href="#config">配置</a>
+  <div class="group">主程序</div>
+  <a href="#day">一个工作日的流程</a>
+  <a href="#switch">切换与续接</a>
+  <a href="#inbox">收件箱</a>
+  <a href="#ask">待问</a>
+  <a href="#dossier">项目档案</a>
+  <a href="#server">服务器档案</a>
+  <a href="#chat">和助手对话</a>
+  <a href="#sources">信息来源</a>
+  <div class="group">小工具</div>
+  <a href="#progress">日期进度</a>
+  <a href="#checklist">角落清单</a>
+  <div class="group">维护</div>
+  <a href="#data">数据在哪</a>
+  <a href="#faq">常见问题</a>
+</nav>
+
+<main>
+<h1>AnotherMe 使用说明</h1>
+<p class="lead">给科研工作者用的每日工作助手。它管两件事：帮你规划每个工作日、记住每次切换停在哪；不断从服务器、本机文件和对话里积累对项目和工作的认识。</p>
+
+<h2 id="start">安装与启动</h2>
+<p>需要 Python 3.11 以上。在项目目录里执行一次：</p>
+<pre><code>python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+copy config.example.toml config.toml</code></pre>
+<p>之后双击三个启动文件之一，或在命令行运行对应的模块：</p>
+<table>
+  <tr><th>文件</th><th>启动的东西</th></tr>
+  <tr><td><code>start.bat</code></td><td>主程序，浏览器打开 <code>http://127.0.0.1:8765</code></td></tr>
+  <tr><td><code>progress.bat</code></td><td>日期进度，一个独立窗口</td></tr>
+  <tr><td><code>checklist.bat</code></td><td>角落清单，屏幕角上的置顶小窗</td></tr>
+</table>
+<p>三个程序互不影响，各开各的。主程序关掉不影响另外两个。</p>
+
+<h2 id="config">配置</h2>
+<p>所有配置在 <code>config.toml</code>，它不进版本库。</p>
+<h3>模型</h3>
+<p><code>[[models]]</code> 里每段一个模型，<code>name</code> 是界面上显示的名字，<code>provider</code> 取 <code>anthropic</code> 或 <code>openai</code>，<code>base_url</code> 留空用官方地址，填了走中转。<code>api_key</code> 留空时从环境变量读。<code>default_model</code> 指定默认用哪个。</p>
+<h3>服务器</h3>
+<p>每台机器一段 <code>[[servers]]</code>：<code>name</code> 是显示名，<code>host</code> 是本机 <code>~/.ssh/config</code> 里的 Host 名，<code>roots</code> 是放项目的目录。工作区跨多个挂载点时全部写上，例如 <code>["/data1/zangyihe", "/data3/zangyihe"]</code>。连接用免密登录，不需要密码。</p>
+<h3>其它</h3>
+<p><code>[chats.wechat]</code>、<code>[chats.qq]</code>、<code>[feishu]</code> 等信息来源的配置见下面的“信息来源”。<code>[app]</code> 里的 <code>sync_model</code> 指定整理档案用哪个模型，<code>codex = false</code> 可以关掉读取 Codex 会话。</p>
+
+<h2 id="day">一个工作日的流程</h2>
+<p>工作日从“开工”开始，到“收工”结束，可以跨过午夜，不依赖固定时间。</p>
+<ol>
+  <li><b>开工。</b>点右上角“开工”，或对助手说“开工”。它会参考上次的明天计划、收件箱、项目档案和服务器进展，拟出今天要推进的 2 到 3 件事，每件写清做到什么程度算完成、估多久。你确认后进入今日计划。</li>
+  <li><b>做事。</b>顶部的工作线按任务分段着色，实时显示每件事用了多久。右侧是服务器状态和项目列表，需要时看一眼 GPU 和 tmux。</li>
+  <li><b>切换。</b>换去做别的、休息、被临时叫走时，记一次切换，写清停在哪、下一步、为什么换。</li>
+  <li><b>收工。</b>点“收工”或说一声。它会统计今天的用时和切换原因，写复盘的草稿和明天计划。收工后，后台把今天对话里关于各项目的信息沉淀进项目档案。</li>
+</ol>
+<p>没开工也能随时记收件箱、看档案、问助手问题。</p>
+
+<h2 id="switch">切换与续接</h2>
+<p>切换是这个助手的核心数据。每次换事都记录三样：</p>
+<ul>
+  <li><b>停在哪</b>：当前这步做到哪了。</li>
+  <li><b>下一步</b>：回来后的第一个具体动作。</li>
+  <li><b>原因</b>：完成、卡住、腻了、等待、打断、计划外，外加你自己的话。</li>
+</ul>
+<p>在界面上点任务旁的按钮切换，也可以在对话里说一句，比如“换了，A 停在调完 lr，下一步跑 seed 2，有点烦了”。助手会把它拆成三项记下，不清楚的地方追问一句，不会替你编。</p>
+<p>当你回到之前切换走的事，助手会先把“停在哪、下一步”复述给你，让你不用重新捡上下文。积累一段时间后，它能看出你换任务是因为累了还是卡住了。</p>
+
+<h2 id="inbox">收件箱</h2>
+<p>脑子里冒出和当下无关的事，在左侧收件箱输入框里回车记下，或者对助手说“记一下……”。收工时再集中整理，归到某个项目或删掉。</p>
+
+<h2 id="ask">待问</h2>
+<p>左侧“待问”区列着助手还不确定的问题，来源有三个：项目档案和服务器档案里悬而未决的事、个人档案还空着的部分、对话中发现的信息缺口。这些问题大多直接给一组选项，点一下就答；选项都是按问题内容设计的，比如 UWC 校准那条给的是“扩大样本”“加细网格”“改用二分搜索”这类能直接做决定的说法。多选的题选完点“记下”，都不合适就在下面自己写。</p>
+<p>答过的自动写回档案：个人信息进 <code>data/profile.md</code> 对应的一节，项目或服务器的问题进该档案的“已确认”，下次同步时并进正文。问过的至少隔一天再问，不会反复叨扰。能从机器上查到的（比如某个目录是什么）不进队列，交给勘察脚本自己查。</p>
+<p>开工时助手也会从队列里取一两个，跟今天的计划一起问。</p>
+
+<h2 id="dossier">项目档案</h2>
+<p>每个项目一份 markdown，在 <code>data/projects/</code>，记录一句话、研究问题与假设、方法、目前的结论、正在跑的实验、卡点、决策记录、下一步、待确认、历史。结论都带出处（exps.md 的哪一节、哪个 commit、哪天的对话）。</p>
+<p>在右侧点项目名可以查看和编辑。有三个更新来源：</p>
+<ol>
+  <li><b>首次建档</b>：通读服务器上的说明文档、完整提交历史、整份 exps.md，以及在项目目录里开过的 Codex 会话。要几分钟。</li>
+  <li><b>增量同步</b>：每次开工时后台进行，只看上次以来的新提交、exps.md 的改动和新的 Codex 会话。</li>
+  <li><b>收工沉淀</b>：把当天对话和切换记录里关于这个项目的信息写进去。研究问题和方法不会被自动改动，相关变化先写进“待确认”。</li>
+</ol>
+<p>对话时，今天计划里的项目会带完整档案，其他项目只带一句话摘要。助手答不细时会顺着出处去服务器上搜代码、读 exps.md 原文。</p>
+
+<h2 id="server">服务器档案</h2>
+<p>每台服务器一份档案，在 <code>data/servers/</code>，写着机器配置、磁盘用量、各目录是什么、哪些项目还在动、哪些像是废弃的。项目档案回答“这个项目做到哪了”，服务器档案回答“这台机器上有什么”。</p>
+<p>勘察一次约一分钟：收齐 GPU、挂载点、各目录体积、仓库最近提交、tmux 会话、正在跑的进程（含工作目录）、conda 环境、最近两周的改动，整理进档案。档案按节增量改写，旧版本留在 <code>.history/</code>。</p>
+<p>直接问助手“tstar_003 上现在什么在跑”就能拿到答案。机器变了就说重新勘察一下。开工时超过七天的档案会在后台自动重勘察。</p>
+
+<h2 id="chat">和助手对话</h2>
+<p>中间是对话框，随时能说话。它能做的事：</p>
+<ul>
+  <li>管理任务、切换、计划、收件箱、复盘。</li>
+  <li>读项目档案，顺着出处查服务器上的代码和实验记录，查你和 Codex 的对话原文。</li>
+  <li>看服务器状态、tmux 输出、项目最近提交。</li>
+  <li>读本机文件和本机的 Claude Code、Codex 对话。</li>
+  <li>读微信、QQ 导出的聊天记录，查飞书日程，联网搜索。</li>
+</ul>
+<p>凭据和密钥文件（SSH 私钥、<code>.env</code>、<code>config.toml</code>、微信密钥等）拒绝读取，因为这些内容会发到模型接口。服务器一律只读操作。</p>
+
+<h2 id="sources">信息来源</h2>
+<h3>本机文件</h3>
+<p>助手可以读本机任意路径。目录列表、按行读文件、按正则搜索都支持。</p>
+<h3>本机会话</h3>
+<p>Claude Code 和 Codex 的对话会建成本机索引（<code>data/sessions.db</code>），只收你和助手的发言，跳过工具调用和过程旁白。首次建索引约 20 秒，按文件修改增量更新。可以按关键词、目录、日期查。</p>
+<h3>微信</h3>
+<p>微信的库是加密的，助手每次查询前会把有变化的库解到 <code>data/wechat/</code>，连同还没合并进主文件的最新消息，耗时一两秒。密钥取自 WeChatDataAnalysis（先用它取过一次密钥才行），只在本机使用，不发给模型。密钥失效时会退回它以前解出的旧副本，并说明记录只到什么时候。</p>
+<h3>QQ</h3>
+<p>优先用导出：在 QQ 的消息管理器里把会话导出成 txt 或 mht，放进 <code>data/qq_export/</code>，助手按会话、时间、关键词查，文件改了自动重读。这是快照，但完整、不依赖登录。协议端接口（LLBot 等 OneBot 11 实现）可选配置，只给服务器漫游的历史，一般用不上。</p>
+<h3>飞书日程</h3>
+<p>通过本机 <code>lark-cli</code> 查询。先运行：</p>
+<pre><code>lark-cli auth login --scope "calendar:calendar.event:read" --no-wait --json</code></pre>
+<p>然后按提示完成授权。之后助手能查日程、看未来几天、按关键词搜。</p>
+<h3>联网</h3>
+<p>走模型服务端的网页搜索，返回带来源链接的摘要，查论文、新闻、事实用。</p>
+
+<h2 id="progress">日期进度</h2>
+<p>双击 <code>progress.bat</code>，独立窗口，读研究目录下各子文件夹的 <code>determined.md</code>（目录由环境变量 <code>RESE</code> 或 <code>config.toml</code> 的 <code>[progress] root</code> 指定），可以直接编辑。</p>
+<ul>
+  <li>顶部选“墨”（日期），之后打的每个字都记为这一天写的，每天一种颜色；删掉的字直接消失。</li>
+  <li>右栏列出各日期写了多少字，单击跳到该日期的下一处内容，双击换成这天的墨。</li>
+  <li>正文右侧的细条是整份文档的墨迹图，标出各天写的内容在什么位置，点击跳转。</li>
+  <li>鼠标停在文字上显示这段是哪天写的。</li>
+  <li>选中已有文字后按 <kbd>Ctrl</kbd>+<kbd>D</kbd>、点底部浮出的按钮或右键，可以把它改标为当前日期，或清除日期，文字本身不变。</li>
+  <li>停止输入 1.2 秒后自动保存，<kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> 撤销和重做。</li>
+</ul>
+<p><code>determined.md</code> 保持纯 markdown，日期信息存在同目录的 <code>.determined.dates.json</code>。md 在别处被改过时，打开会提示，让你选改动部分记为哪天。</p>
+
+<h2 id="checklist">角落清单</h2>
+<p>双击 <code>checklist.bat</code>，屏幕右上角的置顶小窗，每条是一行可以直接改的文字。</p>
+<ul>
+  <li><b>写</b>：底部“写一条”里回车添加；在某条里回车，在它下面新开一条；清空一条后再按退格，删掉这条。</li>
+  <li><b>排序</b>：拖左边的把手，或在这条里按 <kbd>Alt</kbd>+<kbd>↑</kbd> / <kbd>Alt</kbd>+<kbd>↓</kbd>。第一条左边有一道暖色，表示眼下最要紧。</li>
+  <li><b>收起</b>：按 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>L</kbd>，或把鼠标移到屏幕右上角停 0.4 秒，展开；点“—”或按 <kbd>Esc</kbd> 收起。收起时不占屏幕。</li>
+  <li>再次运行 <code>checklist.bat</code> 不会开第二个，而是把已有的展开。</li>
+</ul>
+<p>条目存在 <code>data/checklist/</code>，每次改动带时间追加历史。主程序的助手能看到当前条目和编辑历史，但不会改它。角落、快捷键和宽度在 <code>config.toml</code> 的 <code>[checklist]</code> 里改。</p>
+
+<h2 id="data">数据在哪</h2>
+<p>所有个人数据在 <code>data/</code>，不进版本库。设环境变量 <code>WORKBENCH_DATA</code> 可以换位置。</p>
+<table>
+  <tr><th>路径</th><th>内容</th></tr>
+  <tr><td><code>data/workbench.db</code></td><td>任务、工作日、切换、收件箱、对话记录</td></tr>
+  <tr><td><code>data/questions.db</code></td><td>待问的问题和回答</td></tr>
+  <tr><td><code>data/profile.md</code></td><td>个人档案</td></tr>
+  <tr><td><code>data/projects/</code></td><td>项目档案，旧版本在 <code>.history/</code></td></tr>
+  <tr><td><code>data/servers/</code></td><td>服务器档案，旧版本在 <code>.history/</code></td></tr>
+  <tr><td><code>data/sessions.db</code></td><td>本机 Claude Code 和 Codex 对话的索引</td></tr>
+  <tr><td><code>data/wechat/</code></td><td>解密后的微信库副本</td></tr>
+  <tr><td><code>data/qq_export/</code></td><td>QQ 导出的聊天记录</td></tr>
+  <tr><td><code>data/checklist/</code></td><td>角落清单的条目和编辑历史</td></tr>
+</table>
+
+<h2 id="faq">常见问题</h2>
+<h3>助手说连不上服务器</h3>
+<p>先在本机终端里 <code>ssh &lt;host&gt;</code> 试一次。要求免密登录，且 <code>config.toml</code> 里的 <code>host</code> 与 <code>~/.ssh/config</code> 的 Host 名一致。</p>
+<h3>微信读不到，或只到某一天</h3>
+<p>密钥失效了。用 WeChatDataAnalysis 重新取一次密钥（它会写 <code>account_keys.json</code>），助手下次查询会自动解密。如果微信数据目录不在默认位置，在 <code>[chats.wechat]</code> 里设 <code>storage</code>。</p>
+<h3>项目档案很久没更新</h3>
+<p>开工时自动同步；也可以在项目上点同步，或让助手强制重新通读。档案的“待确认”一节有内容时，助手会挑相关的问你。</p>
+<h3>服务器档案里的信息过时了</h3>
+<p>直接让助手重新勘察。开工时超过七天的档案也会自动重勘察。</p>
+<h3>飞书日程查不了</h3>
+<p>大概率是缺日历权限。按上面“飞书日程”的命令授权一次。</p>
+<h3>换了模型、改完配置没生效</h3>
+<p>重启主程序。配置在启动时读取。</p>
+</main>
+</div>
+</body>
+</html>
