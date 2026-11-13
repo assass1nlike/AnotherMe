@@ -182,3 +182,66 @@ def qq_chats(cfg: Config, limit: int = 30) -> str:
         kind = "群" if r.get("chatType") == 2 else "私聊"
         lines.append(f"{kind} {r.get('peerUin')} {r.get('remark') or ''}：{(r.get('lastMsg') or '')[:60]}")
     return "\n".join(lines) or "QQ 没有最近的会话"
+
+
+def _segments(message) -> str:
+    """OneBot 的消息段数组转成一行文字。"""
+    if isinstance(message, str):
+        return message
+    out = []
+    for seg in message or []:
+        t, d = seg.get("type"), seg.get("data") or {}
+        if t == "text":
+            out.append(d.get("text", ""))
+        elif t == "image":
+            out.append("[图片]")
+        elif t == "face":
+            out.append("[表情]")
+        elif t == "record":
+            out.append("[语音]")
+        elif t == "video":
+            out.append("[视频]")
+        elif t == "file":
+            out.append(f"[文件] {d.get('file', '')}")
+        elif t == "at":
+            out.append(f"@{d.get('name', d.get('qq', ''))}")
+        elif t in ("reply", "json", "mface", "forward"):
+            continue
+        else:
+            out.append(f"[{t}]")
+    return "".join(out).strip()
+
+
+def qq_history(cfg: Config, chat: str, count: int = 100, seq: int = 0) -> str:
+    """读一个 QQ 会话的历史消息。chat 是群号或好友 QQ 号；seq 给上一条的 message_seq 往前翻。"""
+    from datetime import datetime
+    c = cfg.chats.get("qq", {})
+    if not c.get("address"):
+        return qq_chats(cfg)
+    chat = str(chat).strip()
+    if not chat.isdigit():
+        return "请给群号或好友的 QQ 号；不知道的话先用 qq_chats 看最近会话"
+    attempts = [("get_group_msg_history", "group_id"), ("get_friend_msg_history", "user_id")]
+    last = None
+    for action, key in attempts:
+        try:
+            data = _onebot(cfg, action, {key: int(chat), "message_seq": int(seq), "count": int(count)})
+        except Exception as e:
+            last = e
+            continue
+        msgs = (data.get("data") or {}).get("messages") or []
+        if not msgs and last is None and action == "get_group_msg_history":
+            continue  # 不是群，试试好友
+        lines = []
+        for m in msgs:
+            sender = m.get("sender") or {}
+            who = sender.get("card") or sender.get("nickname") or str(sender.get("user_id", ""))
+            body = _segments(m.get("message"))
+            if not body:
+                continue
+            t = datetime.fromtimestamp(m.get("time", 0)).strftime("%m-%d %H:%M")
+            lines.append(f"{t} {who}：{body[:500]}")
+        if not lines:
+            return f"{chat} 没有取到消息（可能是消息已过期，或这个号没有加入该群）"
+        return "\n".join(lines)
+    return f"取 QQ 历史消息失败：{last}"

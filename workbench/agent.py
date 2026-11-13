@@ -159,6 +159,8 @@ TOOLS = [
     {"name": "wechat_messages", "description": "读某个微信会话的消息。chat 给联系人或群的名字，或微信 id；query 只留含它的消息。",
      "parameters": _schema({"chat": S, "days": I, "limit": I, "query": S}, ["chat"])},
     {"name": "qq_chats", "description": "QQ 最近的会话列表。没有配置 NapCat 时会说明怎么配。", "parameters": _schema({})},
+    {"name": "qq_messages", "description": "读 QQ 的历史消息。chat 给群号或好友的 QQ 号；seq 填上一条返回的 message_seq 可继续往前翻。",
+     "parameters": _schema({"chat": S, "count": I, "seq": I}, ["chat"])},
     {"name": "web_search", "description": "联网搜索，返回带来源链接的摘要。查论文、新闻、事实用。",
      "parameters": _schema({"query": S}, ["query"])},
     {"name": "feishu_agenda", "description": "查飞书日程。start、end 是 ISO 日期或时间，不填为今天。",
@@ -310,6 +312,7 @@ class Agent:
             case "wechat_messages":
                 return chats.messages(c, a["chat"], a.get("days", 7), a.get("limit", 200), a.get("query", ""))
             case "qq_chats": return chats.qq_chats(c)
+            case "qq_messages": return chats.qq_history(c, a["chat"], a.get("count", 100), a.get("seq", 0))
             case "web_search": return websearch.search(c, a["query"])
             case "feishu_agenda": return feishu.agenda(a.get("start", ""), a.get("end", ""))
             case "feishu_upcoming": return feishu.upcoming(a.get("days", 7))
