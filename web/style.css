@@ -220,3 +220,9 @@ dialog label { display: flex; flex-direction: column; gap: 5px; font-size: 13px;
 .asks .askstatus:empty { display: none; }
 .asks li.failed .askstatus { color: var(--stuck); }
 .asks li.done { opacity: .55; }
+
+.running li { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; position: relative; }
+.running .rname { display: flex; justify-content: space-between; gap: 8px; }
+.running .cmd { color: var(--faint); font-size: 11.5px; }
+.running small { display: block; color: var(--muted); font-size: 11.5px; }
+.running .ago { position: absolute; right: 0; bottom: 6px; color: var(--faint); }

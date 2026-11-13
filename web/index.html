@@ -67,16 +67,10 @@
   </section>
 
   <aside class="right">
-    <div class="head"><h2>服务器</h2><button class="link" id="refreshServers">刷新</button></div>
+    <div class="head"><h2>正在跑</h2><button class="link" id="refreshServers">刷新</button></div>
+    <ul class="running" id="running"></ul>
+    <div class="head"><h2>服务器</h2></div>
     <div id="servers"></div>
-    <div class="head"><h2>项目</h2><button class="link" id="addProjectBtn">添加项目</button></div>
-    <form class="newtask" id="newProject" hidden>
-      <input name="name" placeholder="项目名" required>
-      <select name="server" id="serverSelect"></select>
-      <input name="path" placeholder="服务器上的路径，如 /data2/me/proj" required>
-      <div class="row end"><button type="button" class="ghost" id="cancelProject">取消</button><button>添加并建档</button></div>
-    </form>
-    <ul class="projects" id="projects"></ul>
   </aside>
 </main>
 

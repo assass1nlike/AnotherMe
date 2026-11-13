@@ -269,25 +269,8 @@ function syncText(p) {
 }
 
 function renderProjects() {
-  const ul = $("projects"); ul.innerHTML = "";
+  // 右侧不再列项目，只把项目名喂给新建任务的补全
   $("projectList").innerHTML = S.projects.map((p) => `<option value="${esc(p.name)}">`).join("");
-  if (!$("serverSelect").options.length) for (const s of S.servers) $("serverSelect").add(new Option(s, s));
-  if (!S.projects.length) {
-    ul.innerHTML = `<li class="emptyline">建档时助手会扫描服务器，和你一起确认在做的项目</li>`;
-    return;
-  }
-  for (const p of S.projects) {
-    const st = syncText(p);
-    const li = document.createElement("li");
-    li.innerHTML = `<div class="pname"><button class="link open">${esc(p.name)}</button>
-        ${p.server && st.cls !== "run" ? `<button class="link sync">同步</button>` : ""}</div>
-      ${p.summary ? `<p class="summary">${esc(p.summary)}</p>` : ""}
-      <small class="${st.cls}">${esc(st.text)}</small>`;
-    li.querySelector(".open").onclick = () => openDossier(p.id);
-    const sb = li.querySelector(".sync");
-    if (sb) sb.onclick = () => syncProject(p.id, false);
-    ul.append(li);
-  }
 }
 
 async function syncProject(id, full) {
@@ -328,32 +311,61 @@ $("dossierRebuild").onclick = async () => {
   $("dossierDlg").close();
 };
 
-$("addProjectBtn").onclick = () => { $("newProject").hidden = false; $("newProject").name.focus(); };
-$("cancelProject").onclick = () => ($("newProject").hidden = true);
-$("newProject").onsubmit = async (e) => {
-  e.preventDefault();
-  const f = e.target;
-  try {
-    await api("/api/project", { name: f.name.value, server: f.server.value, path: f.path.value });
-    f.reset(); f.hidden = true; refresh(); loadMessages();
-  } catch (err) { alert(err.message); }
-};
+const CMD = { bash: "shell", zsh: "shell", sh: "shell", python: "python", python3: "python",
+  claude: "claude", codex: "codex", vim: "vim", nvim: "vim", node: "node", top: "top", htop: "htop" };
+
+function renderRunning(list) {
+  const ul = $("running"); ul.innerHTML = "";
+  const rows = [];
+  for (const s of list) {
+    if (!s.ok) continue;
+    for (const t of s.tmux || []) {
+      rows.push({ server: s.server, name: t.name, path: t.path, cmd: CMD[t.command] || t.command, ts: t.activity || 0 });
+    }
+  }
+  const now = Date.now() / 1000;
+  const live = rows.filter((r) => now - r.ts < 2 * 86400);
+  const idle = rows.length - live.length;
+  live.sort((a, b) => b.ts - a.ts);
+  if (!live.length) {
+    ul.innerHTML = `<li class="emptyline">两天内没有活动的会话${idle ? `，另有 ${idle} 个早已不动` : ""}</li>`;
+    return;
+  }
+  rows.length = 0;
+  rows.push(...live);
+  const short = (p) => p.split("/").filter(Boolean).slice(-2).join("/");
+  for (const r of rows.slice(0, 8)) {
+    const ago = r.ts ? (Date.now() / 1000 - r.ts) / 3600 : null;
+    const label = ago == null ? "" : ago < 1 ? `${Math.round(ago * 60)} 分钟前` :
+      ago < 24 ? `${Math.round(ago)} 小时前` : `${Math.round(ago / 24)} 天前`;
+    const li = document.createElement("li");
+    li.innerHTML = `<div class="rname"><span>${esc(r.name)}</span><span class="cmd">${esc(r.cmd)}</span></div>
+      <small title="${esc(r.path)}">${esc(r.server)} · ${esc(short(r.path))}</small>
+      <small class="ago">${label}</small>`;
+    ul.append(li);
+  }
+  if (idle) {
+    const li = document.createElement("li");
+    li.className = "idle";
+    li.textContent = `另有 ${idle} 个会话两天内没有活动`;
+    ul.append(li);
+  }
+}
 
 async function renderServers() {
   const box = $("servers");
   if (!box.children.length) box.innerHTML = `<p class="count">连接中</p>`;
   let list;
   try { list = await api("/api/servers"); } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  renderRunning(list);
   box.innerHTML = list.map((s) => {
     if (!s.ok) return `<div class="server"><div class="name">${esc(s.server)}</div><p class="err">${esc(s.error)}</p></div>`;
     const busyN = s.gpus.filter((g) => g.util > 10).length;
     const gpus = s.gpus.map((g) => `<div class="gpu" title="GPU ${g.index}：利用率 ${g.util}%，显存 ${Math.round(g.mem / 1024)}/${Math.round(g.total / 1024)} GB">
         <div class="mem" style="height:${(g.mem / g.total) * 100}%"></div><div class="util" style="height:${g.util}%"></div></div>`).join("");
     const short = (p) => p.split("/").filter(Boolean).slice(-2).join("/");
-    const tmux = s.tmux.map((t) => `<li><span>${esc(t.name)}</span><span title="${esc(t.path)}">${esc(short(t.path))}</span></li>`).join("");
     return `<div class="server"><div class="name">${esc(s.server)}<small>${busyN}/${s.gpus.length} 张卡在跑</small></div>
-      <div class="gpus">${gpus}</div><div class="legend">底色是显存，中间细条是利用率</div>
-      <ul class="tmux">${tmux}</ul></div>`;
+      <div class="gpus">${gpus}</div><div class="legend">底色是显存，中间细条是利用率</div></div>`;
   }).join("");
 }
 
