@@ -5,7 +5,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import ask, config, core, memlearn, memory, models, remote
+from . import ask, config, core, jobs, memlearn, memory, models, remote
 from .agent import Agent
 
 cfg = config.load()
@@ -218,10 +218,24 @@ def messages():
     return core.messages(limit=80)
 
 
+def _server_jobs(s):
+    st = remote.status(cfg, s.name)
+    if not st.get("ok"):
+        return st
+    try:
+        raw = remote.sample(cfg, s.name)
+        got = jobs.group(cfg, s.name, raw)
+        st["task_gpus"] = got["gpus"]
+        st["tasks"] = got["tasks"]
+    except Exception as e:
+        st["task_error"] = str(e)[:200]
+    return st
+
+
 @app.get("/api/servers")
 def servers():
     with ThreadPoolExecutor(len(cfg.servers) or 1) as ex:
-        return list(ex.map(lambda s: remote.status(cfg, s.name), cfg.servers))
+        return list(ex.map(_server_jobs, cfg.servers))
 
 
 @app.get("/api/days")

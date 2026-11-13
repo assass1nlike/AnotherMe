@@ -11,6 +11,12 @@ ToolExec = Callable[[str, dict], str]
 MAX_STEPS = 16
 
 
+def clean_text(s: str) -> str:
+    """去掉非法字符。中转偶尔把半个字符的字节拼进来，解码后成了孤立代理项，
+    再往下写文件、进 JSON 都会炸。"""
+    return "".join(c for c in s if not 0xD800 <= ord(c) <= 0xDFFF)
+
+
 def _retry(fn):
     """中转服务偶尔返回临时错误，重试两次。认证错误不重试。"""
     for i in range(3):
@@ -40,12 +46,12 @@ def complete(cfg: ModelCfg, system: str, prompt: str, max_tokens: int = 12000) -
         client = anthropic.Anthropic(api_key=cfg.key(), base_url=cfg.base_url or None)
         resp = _retry(lambda: client.messages.create(model=cfg.model, max_tokens=max_tokens, system=system,
                                                      messages=[{"role": "user", "content": prompt}]))
-        return "".join(b.text for b in resp.content if b.type == "text").strip()
+        return clean_text("".join(b.text for b in resp.content if b.type == "text")).strip()
     import openai
     client = openai.OpenAI(api_key=cfg.key(), base_url=cfg.base_url or None)
     resp = _retry(lambda: client.chat.completions.create(
         model=cfg.model, messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}]))
-    return (resp.choices[0].message.content or "").strip()
+    return clean_text(resp.choices[0].message.content or "").strip()
 
 
 def _call(execute, on_tool, name, args) -> str:
@@ -69,7 +75,7 @@ def _anthropic(cfg, system, history, tools, execute, on_tool) -> str:
         msgs.append({"role": "assistant", "content": [b.model_dump(exclude_none=True) for b in resp.content]})
         uses = [b for b in resp.content if b.type == "tool_use"]
         if not uses:
-            return "".join(b.text for b in resp.content if b.type == "text").strip()
+            return clean_text("".join(b.text for b in resp.content if b.type == "text")).strip()
         msgs.append({"role": "user", "content": [
             {"type": "tool_result", "tool_use_id": b.id, "content": _call(execute, on_tool, b.name, b.input)}
             for b in uses]})

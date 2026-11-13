@@ -9,7 +9,8 @@
 - 顶部的工作线按任务分段着色，切换点的标记表示原因，悬停可以看到当时停在哪、下一步是什么。
 - 切换可以在界面里点，也可以在对话里随口说。
 - 随手冒出的想法说一句“记一下……”就进收件箱，收工时再整理。
-- 右侧显示服务器的 GPU 占用和 tmux 会话。助手可以只读地查看项目的 git 记录、`exps.md` 和 tmux 输出，也可以往指定的 tmux 会话里发话（`tmux_send`），用于让服务器上的 Claude Code 或 Codex 接着做事。
+- 右侧列出正在跑的任务（不是 tmux 会话）：从 GPU 进程和进程树认出每个实验，让模型按启动命令和它所在面板的输出起名字，同一个实验重启后名字和颜色不变。每个任务一种颜色，GPU 的显存和利用率按任务分段着色，别人的进程统一用灰色。
+- 也显示各服务器的 GPU 占用。助手可以只读地查看项目的 git 记录、`exps.md` 和 tmux 输出，也可以往指定的 tmux 会话里发话（`tmux_send`），用于让服务器上的 Claude Code 或 Codex 接着做事。
 - 收工时统计每件事的实际用时、切换次数和原因，写复盘和明天计划的草稿。
 - 支持 Claude 和 OpenAI 两种接口，可以配置中转地址；启动时会从中转拉取它支持的模型列表，补进下拉，也可以点“刷新模型”手动更新。
 
@@ -92,7 +93,7 @@ copy config.example.toml config.toml
 
 - `workbench/core.py`：数据和业务逻辑，存储在 `data/workbench.db`（SQLite），档案在 `data/profile.md`。
 - `workbench/agent.py`：助手的提示词和工具。
-- `workbench/survey.py`：服务器勘察和服务器档案（`data/servers/`）。
+- `workbench/survey.py`：服务器勘察和服务器档案（`data/servers/`）。`jobs.py` 从 GPU 和进程数据认出正在跑的任务，给它们起名、配色、按任务切分 GPU 用量。
 - `workbench/ask.py`：提问队列和回答的归档。`memlearn.py` 从对话里提炼个人档案的更新。
 - `workbench/memory.py`：项目档案的建立、同步和沉淀。
 - `workbench/llm.py`：对两种模型接口的封装。

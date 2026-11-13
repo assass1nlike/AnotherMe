@@ -311,43 +311,33 @@ $("dossierRebuild").onclick = async () => {
   $("dossierDlg").close();
 };
 
-const CMD = { bash: "shell", zsh: "shell", sh: "shell", python: "python", python3: "python",
-  claude: "claude", codex: "codex", vim: "vim", nvim: "vim", node: "node", top: "top", htop: "htop" };
+function durSec(s) {
+  if (s < 3600) return `${Math.round(s / 60)} 分钟`;
+  if (s < 86400) return `${Math.floor(s / 3600)} 小时${Math.round((s % 3600) / 60) ? ` ${Math.round((s % 3600) / 60)} 分` : ""}`;
+  return `${Math.floor(s / 86400)} 天${Math.round((s % 86400) / 3600) ? ` ${Math.round((s % 86400) / 3600)} 小时` : ""}`;
+}
 
 function renderRunning(list) {
   const ul = $("running"); ul.innerHTML = "";
   const rows = [];
   for (const s of list) {
     if (!s.ok) continue;
-    for (const t of s.tmux || []) {
-      rows.push({ server: s.server, name: t.name, path: t.path, cmd: CMD[t.command] || t.command, ts: t.activity || 0 });
-    }
+    for (const t of s.tasks || []) rows.push({ ...t, server: s.server });
   }
-  const now = Date.now() / 1000;
-  const live = rows.filter((r) => now - r.ts < 2 * 86400);
-  const idle = rows.length - live.length;
-  live.sort((a, b) => b.ts - a.ts);
-  if (!live.length) {
-    ul.innerHTML = `<li class="emptyline">两天内没有活动的会话${idle ? `，另有 ${idle} 个早已不动` : ""}</li>`;
+  if (!rows.length) {
+    const bad = list.filter((s) => !s.ok).map((s) => s.server);
+    ul.innerHTML = `<li class="emptyline">${bad.length ? `读不出：${esc(bad.join("、"))}` : "没有在跑的任务"}</li>`;
     return;
   }
-  rows.length = 0;
-  rows.push(...live);
   const short = (p) => p.split("/").filter(Boolean).slice(-2).join("/");
-  for (const r of rows.slice(0, 8)) {
-    const ago = r.ts ? (Date.now() / 1000 - r.ts) / 3600 : null;
-    const label = ago == null ? "" : ago < 1 ? `${Math.round(ago * 60)} 分钟前` :
-      ago < 24 ? `${Math.round(ago)} 小时前` : `${Math.round(ago / 24)} 天前`;
+  for (const r of rows.slice(0, 10)) {
+    const gpus = r.gpu.length ? `GPU ${r.gpu.join("、")}` : "CPU";
+    const mem = r.mem ? ` · ${Math.round(r.mem / 1024)}G 显存` : "";
     const li = document.createElement("li");
-    li.innerHTML = `<div class="rname"><span>${esc(r.name)}</span><span class="cmd">${esc(r.cmd)}</span></div>
-      <small title="${esc(r.path)}">${esc(r.server)} · ${esc(short(r.path))}</small>
-      <small class="ago">${label}</small>`;
-    ul.append(li);
-  }
-  if (idle) {
-    const li = document.createElement("li");
-    li.className = "idle";
-    li.textContent = `另有 ${idle} 个会话两天内没有活动`;
+    li.innerHTML = `<div class="rname"><span class="sw" style="background:${r.color}"></span>${esc(r.name)}
+        <span class="cmd">${gpus}</span></div>
+      <small title="${esc(r.cmd)}">${esc(r.server)} · ${esc(short(r.cwd))}</small>
+      <small class="ago">${durSec(r.elapsed)}${mem}</small>`;
     ul.append(li);
   }
 }
@@ -360,11 +350,20 @@ async function renderServers() {
   renderRunning(list);
   box.innerHTML = list.map((s) => {
     if (!s.ok) return `<div class="server"><div class="name">${esc(s.server)}</div><p class="err">${esc(s.error)}</p></div>`;
-    const busyN = s.gpus.filter((g) => g.util > 10).length;
-    const gpus = s.gpus.map((g) => `<div class="gpu" title="GPU ${g.index}：利用率 ${g.util}%，显存 ${Math.round(g.mem / 1024)}/${Math.round(g.total / 1024)} GB">
-        <div class="mem" style="height:${(g.mem / g.total) * 100}%"></div><div class="util" style="height:${g.util}%"></div></div>`).join("");
+    const gpusData = s.task_gpus && s.task_gpus.length ? s.task_gpus : s.gpus;
+    const busyN = gpusData.filter((g) => g.util > 10).length;
+    const segsOf = (g) => (g.segs && g.segs.length ? g.segs : [{ color: "var(--faint)", mem_frac: g.mem / g.total, util_frac: 1 }]);
+    const gpus = gpusData.map((g) => {
+      const memBars = segsOf(g).map((x) =>
+        `<div style="background:${x.color};opacity:.55;height:${(x.mem_frac * (g.mem / g.total)) * 100}%"></div>`).join("");
+      const utilBars = segsOf(g).map((x) =>
+        `<div style="background:${x.color};height:${x.util_frac * 100}%"></div>`).join("");
+      const tip = segsOf(g).map((x) => `${x.mem_gb}G`).join(" + ");
+      return `<div class="gpu" title="GPU ${g.index}：利用率 ${g.util}%，显存 ${Math.round(g.mem / 1024)}/${Math.round(g.total / 1024)} GB（${tip}）">
+        <div class="mem stack">${memBars}</div><div class="util stack">${utilBars}</div></div>`;
+    }).join("");
     const short = (p) => p.split("/").filter(Boolean).slice(-2).join("/");
-    return `<div class="server"><div class="name">${esc(s.server)}<small>${busyN}/${s.gpus.length} 张卡在跑</small></div>
+    return `<div class="server"><div class="name">${esc(s.server)}<small>${busyN}/${gpusData.length} 张卡在跑</small></div>
       <div class="gpus">${gpus}</div><div class="legend">底色是显存，中间细条是利用率</div></div>`;
   }).join("");
 }

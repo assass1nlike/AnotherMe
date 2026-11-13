@@ -148,6 +148,13 @@ input::placeholder, textarea::placeholder { color: var(--faint); }
 .gpu { position: relative; background: var(--panel); border-radius: 2px; overflow: hidden; }
 .gpu .mem { position: absolute; left: 0; right: 0; bottom: 0; background: #3a4458; }
 .gpu .util { position: absolute; left: 35%; right: 35%; bottom: 0; background: var(--text); opacity: .75; }
+/* 按任务分段：每段一个任务的颜色，从下往上堆 */
+.gpu .stack { top: 0; background: none; opacity: 1; display: flex; flex-direction: column-reverse; }
+.gpu .stack > div { flex: none; width: 100%; }
+.gpu .util.stack { top: auto; }
+.running .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: 1px; }
+.running .rname { justify-content: flex-start; align-items: baseline; }
+.running .rname .cmd { margin-left: auto; }
 .gpus + .legend { font-size: 11px; color: var(--faint); margin-top: 4px; }
 .tmux { margin-top: 10px; }
 .tmux li { font-size: 13px; padding: 4px 0; display: flex; justify-content: space-between; gap: 12px; }

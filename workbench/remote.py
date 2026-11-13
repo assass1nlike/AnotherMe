@@ -68,6 +68,82 @@ def status(cfg: Config, server: str, max_age: float = 30) -> dict:
     return res
 
 
+SAMPLE = r"""
+echo '## gpu'
+nvidia-smi --query-gpu=index,uuid,utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits 2>/dev/null
+echo '## apps'
+nvidia-smi --query-compute-apps=pid,gpu_uuid,used_memory --format=csv,noheader,nounits 2>/dev/null
+echo '## sm'
+nvidia-smi pmon -c 1 -s um 2>/dev/null
+echo '## procs'
+ps -u $(whoami) -o pid=,ppid=,etimes=,pcpu=,comm=,args= --sort=-pcpu 2>/dev/null | cut -c1-300
+echo '## cwd'
+for pid in $(ps -u $(whoami) -o pid= 2>/dev/null); do
+  c=$(readlink /proc/$pid/cwd 2>/dev/null) && echo "$pid|$c"
+done
+echo '## panes'
+tmux list-panes -a -F '#{pane_pid}|#{session_name}' 2>/dev/null
+echo '## tails'
+tmux list-panes -a -F '#{pane_pid} #{pane_id}' 2>/dev/null | while read p id; do
+  echo "@@$p"
+  tmux capture-pane -p -t "$id" -S -12 2>/dev/null | sed '/^$/d' | tail -n 6
+done
+"""
+
+
+def sample(cfg: Config, server: str) -> dict:
+    """一次采集 GPU 和进程的原始数据，交给 jobs 归成任务。"""
+    out = run(cfg, server, SAMPLE, timeout=90)
+    raw: dict = {"gpus": [], "apps": [], "sm": {}, "procs": [], "panes": {}, "tails": {}}
+    part = ""
+    for line in out.splitlines():
+        if line.startswith("## "):
+            part = line[3:].strip()
+            continue
+        s = line.strip()
+        if not s:
+            continue
+        if part == "gpu":
+            f = [x.strip() for x in s.split(",")]
+            if len(f) == 5:
+                raw["gpus"].append({"index": int(f[0]), "uuid": f[1], "util": int(f[2]),
+                                    "mem": int(f[3]), "total": int(f[4])})
+        elif part == "apps":
+            f = [x.strip() for x in s.split(",")]
+            if len(f) == 3:
+                raw["apps"].append({"pid": int(f[0]), "gpu": f[1], "mem": int(f[2])})
+        elif part == "sm":
+            f = s.split()
+            if len(f) >= 6 and f[0].isdigit() and f[1].isdigit() and f[2] == "C":
+                try:
+                    raw["sm"][int(f[1])] = int(f[3])
+                except ValueError:
+                    pass
+        elif part == "procs":
+            f = s.split(None, 5)
+            if len(f) >= 6 and f[0].isdigit():
+                raw["procs"].append({"pid": int(f[0]), "ppid": int(f[1]), "etimes": int(float(f[2])),
+                                     "pcpu": float(f[3]), "comm": f[4], "args": f[5], "cwd": ""})
+        elif part == "panes" and "|" in s:
+            pid, name = s.split("|", 1)
+            if pid.isdigit():
+                raw["panes"][int(pid)] = name
+        elif part == "tails":
+            if s.startswith("@@"):
+                raw["_tp"] = int(s[2:]) if s[2:].isdigit() else 0
+            elif raw.get("_tp"):
+                prev = raw["tails"].get(raw["_tp"], "")
+                raw["tails"][raw["_tp"]] = (prev + s + "\n").strip()
+        elif part == "cwd" and "|" in s:
+            pid, c = s.split("|", 1)
+            if pid.isdigit():
+                for p in raw["procs"]:
+                    if p["pid"] == int(pid):
+                        p["cwd"] = c
+                        break
+    return raw
+
+
 def scan_projects(cfg: Config, server: str) -> list[dict]:
     """在配置的 roots 下找 git 仓库，排除隐藏目录、第三方代码和缓存。"""
     roots = " ".join(shlex.quote(r) for r in cfg.server(server).roots)
