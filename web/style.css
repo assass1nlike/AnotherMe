@@ -233,3 +233,11 @@ dialog label { display: flex; flex-direction: column; gap: 5px; font-size: 13px;
 .running .cmd { color: var(--faint); font-size: 11.5px; }
 .running small { display: block; color: var(--muted); font-size: 11.5px; }
 .running .ago { position: absolute; right: 0; bottom: 6px; color: var(--faint); }
+
+/* 回溯按钮：贴在消息右上角，悬停时出现 */
+.msg .rewind {
+  position: absolute; top: 2px; right: 4px; opacity: 0; transition: opacity .12s;
+  padding: 0 5px; font-size: 12px; line-height: 18px; border-radius: 9px;
+  background: var(--panel); border: 1px solid var(--line); color: var(--muted); cursor: pointer;
+}
+.msg:hover .rewind, .msg .rewind:focus-visible { opacity: 1; }

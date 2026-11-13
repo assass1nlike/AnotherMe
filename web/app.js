@@ -493,6 +493,21 @@ function md(src) {
 function msgEl(m) {
   const el = document.createElement("div");
   el.className = `msg ${m.role}`;
+  // 内容先填进 body，回溯按钮加在外面，免得被 innerHTML 冲掉
+  const body = document.createElement("div");
+  body.className = "body";
+  if (m.role === "assistant") {
+    body.innerHTML = md(m.content);
+    const calls = m.meta ? JSON.parse(m.meta) : m.tools || [];
+    if (calls.length) {
+      const names = [];
+      for (const c of calls) { const n = TOOL_LABELS[c.name] || c.name; if (!names.some((x) => x.n === n)) names.push({ n, err: c.error }); }
+      body.insertAdjacentHTML("beforeend", `<div class="tools">${names.map((x) => `<span class="${x.err ? "err" : ""}">${esc(x.n)}</span>`).join("")}</div>`);
+    }
+  } else {
+    body.textContent = m.content;
+  }
+  el.append(body);
   if (m.id) {
     const rw = document.createElement("button");
     rw.className = "rewind"; rw.type = "button"; rw.title = "回到这条之前，之后的消息都会删掉";
@@ -505,17 +520,6 @@ function msgEl(m) {
       loadMessages();
     };
     el.append(rw);
-  }
-  if (m.role === "assistant") {
-    el.innerHTML = md(m.content);
-    const calls = m.meta ? JSON.parse(m.meta) : m.tools || [];
-    if (calls.length) {
-      const names = [];
-      for (const c of calls) { const n = TOOL_LABELS[c.name] || c.name; if (!names.some((x) => x.n === n)) names.push({ n, err: c.error }); }
-      el.insertAdjacentHTML("beforeend", `<div class="tools">${names.map((x) => `<span class="${x.err ? "err" : ""}">${esc(x.n)}</span>`).join("")}</div>`);
-    }
-  } else {
-    el.textContent = m.content;
   }
   return el;
 }
