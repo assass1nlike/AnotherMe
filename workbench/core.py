@@ -385,6 +385,14 @@ def add_message(role: str, content: str, meta: str = ""):
         con.execute("INSERT INTO messages(ts, role, content, meta) VALUES(?,?,?,?)", (now(), role, content, meta))
 
 
+def rewind(message_id: int) -> int:
+    """删掉这条消息及其之后的全部消息，回到那一刻。返回删掉的条数。"""
+    with db() as con:
+        n = con.execute("SELECT COUNT(*) FROM messages WHERE id>=?", (message_id,)).fetchone()[0]
+        con.execute("DELETE FROM messages WHERE id>=?", (message_id,))
+    return n
+
+
 def messages(since: str | None = None, limit: int = 60) -> list[dict]:
     with db() as con:
         if since:

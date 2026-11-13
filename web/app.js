@@ -469,6 +469,19 @@ function md(src) {
 function msgEl(m) {
   const el = document.createElement("div");
   el.className = `msg ${m.role}`;
+  if (m.id) {
+    const rw = document.createElement("button");
+    rw.className = "rewind"; rw.type = "button"; rw.title = "回到这条之前，之后的消息都会删掉";
+    rw.textContent = "↺";
+    rw.onclick = async () => {
+      const all = await api("/api/messages");
+      const n = all.filter((x) => x.id >= m.id).length;
+      if (!confirm(`回到这条之前？之后 ${n} 条消息会删掉（个人档案里的记忆保留）。`)) return;
+      await api("/api/rewind", { message_id: m.id });
+      loadMessages();
+    };
+    el.append(rw);
+  }
   if (m.role === "assistant") {
     el.innerHTML = md(m.content);
     const calls = m.meta ? JSON.parse(m.meta) : m.tools || [];

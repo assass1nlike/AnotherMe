@@ -174,6 +174,15 @@ def answer_question(qid: int, b: AnswerIn):
     return {"result": ask.answer(cfg, qid, b.text)}
 
 
+class RewindIn(BaseModel):
+    message_id: int
+
+
+@app.post("/api/rewind")
+def rewind(b: RewindIn):
+    return {"deleted": core.rewind(b.message_id)}
+
+
 @app.get("/api/messages")
 def messages():
     return core.messages(limit=80)
