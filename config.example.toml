@@ -82,3 +82,6 @@ token = ""
 # 飞书日程（只读）：先在本机运行 lark-cli auth login。不在 PATH 里时填 lark 的完整路径
 [feishu]
 lark = ""
+
+# 服务器勘察（survey_server）按各 [[servers]] 的 roots 采集。多挂载点时全部列出。
+# 记忆总览、项目档案和服务器档案都在 data/ 下，自动生成，不用手改。

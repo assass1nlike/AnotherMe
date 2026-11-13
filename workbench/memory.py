@@ -5,6 +5,7 @@ exps.md 的改动和新的 Codex 对话；收工时从当天的对话和切换�
 """
 
 import difflib
+import json
 import re
 import threading
 from datetime import datetime
@@ -160,6 +161,18 @@ def _split(text: str) -> tuple[str, list[list[str]]]:
     模型有时会在节前面加一段解释，或者把节放进代码块，这里都能认出来。
     """
     text = re.sub(r"^```\w*\n|\n```$", "", text.strip())
+    # 模型有时按 JSON 返回：{"sections": [{"name": ..., "content": ...}]}
+    if text.lstrip().startswith(("{", "[")):
+        try:
+            data = json.loads(text)
+            raw = data.get("sections") if isinstance(data, dict) else data
+            secs = [{"name": s.get("name") or s.get("title") or "", "content": s.get("content") or s.get("body") or ""}
+                    for s in raw if isinstance(s, dict)]
+            out = [[str(s["name"]).strip(), str(s["content"])] for s in secs if str(s["name"]).strip()]
+            if out:
+                return "", out
+        except (ValueError, AttributeError, TypeError):
+            pass
     marks = list(re.finditer(r"(?m)^#{1,4}\s*(.+?)\s*$", text))
     if not marks:
         return text, []
