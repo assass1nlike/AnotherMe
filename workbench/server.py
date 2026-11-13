@@ -28,7 +28,12 @@ def index():
 
 @app.on_event("shutdown")
 def _flush_memory():
-    """退出前把这段对话整理进个人档案。整理不完的，下次启动接着补。"""
+    """退出前先把后台的档案任务跑完，再把这段对话整理进个人档案。
+    来不及的，下次启动接着补。"""
+    try:
+        memory.wait(120)
+    except Exception:
+        pass
     try:
         memlearn.finish(cfg)
     except Exception:

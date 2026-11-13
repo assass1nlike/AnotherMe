@@ -275,6 +275,21 @@ def run_job(cfg: Config, name: str, kind: str, fn, *args) -> bool:
     return True
 
 
+def running() -> list[str]:
+    """还在后台跑的档案任务。"""
+    return [n for n, j in jobs.items() if j.get("state") == "running"]
+
+
+def wait(timeout: float = 120) -> str:
+    """等后台任务收尾。退出前调用，免得把收工的沉淀掐断。"""
+    import time as _t
+    end = _t.time() + timeout
+    while running() and _t.time() < end:
+        _t.sleep(2)
+    left = running()
+    return f"还有 {len(left)} 个项目在更新：{'、'.join(left)}" if left else "档案都更新完了"
+
+
 def run_now(cfg: Config, name: str, fn, *args) -> str:
     """在当前线程跑，供需要等结果的场合（如开工前同步今天要做的项目）。"""
     lock = _locks.setdefault(name, threading.Lock())
