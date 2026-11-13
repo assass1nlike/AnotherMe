@@ -7,7 +7,7 @@ from datetime import datetime
 
 from checklist import store as checklist
 
-from . import chats, core, feishu, llm, memory, qq_local, remote, sessions, sources, websearch
+from . import chats, core, feishu, llm, memory, remote, sessions, sources, websearch
 from .config import Config
 
 SYSTEM = """你是用户的个人工作助手，角色是“第二个我”：了解用户的科研项目、工作习惯和状态，帮用户规划每个工作日、记录每次切换，并在用户回到一件事时帮用户快速接上。用户是做科研的，项目大多在远程服务器上，实验常在 tmux 里跑。用户的痛点是一件事做久了会腻、想换，作息不规律。
@@ -161,10 +161,6 @@ TOOLS = [
     {"name": "qq_chats", "description": "QQ 最近的会话列表。没有配置 NapCat 时会说明怎么配。", "parameters": _schema({})},
     {"name": "qq_messages", "description": "读 QQ 的历史消息。chat 给群号或好友的 QQ 号；seq 填上一条返回的 message_seq 可继续往前翻。",
      "parameters": _schema({"chat": S, "count": I, "seq": I}, ["chat"])},
-    {"name": "qq_local_messages", "description": "直接读本机 QQ 消息库（需要 data/qq_key.txt 里有密钥），不受漫游限制。days 是天数，peer 可限定某个号。",
-     "parameters": _schema({"days": I, "limit": I, "peer": S})},
-    {"name": "qq_schema", "description": "QQ 本地消息库的表和列，用来确认这个版本的库结构。",
-     "parameters": _schema({})},
     {"name": "web_search", "description": "联网搜索，返回带来源链接的摘要。查论文、新闻、事实用。",
      "parameters": _schema({"query": S}, ["query"])},
     {"name": "feishu_agenda", "description": "查飞书日程。start、end 是 ISO 日期或时间，不填为今天。",
@@ -317,9 +313,6 @@ class Agent:
                 return chats.messages(c, a["chat"], a.get("days", 7), a.get("limit", 200), a.get("query", ""))
             case "qq_chats": return chats.qq_chats(c)
             case "qq_messages": return chats.qq_history(c, a["chat"], a.get("count", 100), a.get("seq", 0))
-            case "qq_local_messages":
-                return qq_local.messages(c, a.get("days", 3), a.get("limit", 100), a.get("peer", ""))
-            case "qq_schema": return qq_local.schema(c)
             case "web_search": return websearch.search(c, a["query"])
             case "feishu_agenda": return feishu.agenda(a.get("start", ""), a.get("end", ""))
             case "feishu_upcoming": return feishu.upcoming(a.get("days", 7))

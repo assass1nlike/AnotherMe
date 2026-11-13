@@ -68,13 +68,9 @@ keys = ""
 storage = ""
 db = ""
 
-# QQ（只读）：两种方式，选其一或都用
-# 1) 直接读本机 QQ 客户端解密后的消息库：把取到的密钥写进 key（或 data/qq_key.txt），
-#    不受漫游限制。storage 是 QQ 的 Tencent Files 目录，留空用 D:\QQchat\Tencent Files
-# 2) 通过协议端的 OneBot HTTP 接口（如 LLBot）：填 address 和 token
+# QQ（只读）：协议端的 OneBot HTTP 接口（如 LLBot）。QQ 的消息库是加密的，
+# 密钥不落盘，所以只能走协议端登录后读取。长连接收推送用 ws，HTTP 只能查。
 [chats.qq]
-key = ""
-storage = ""
 address = ""
 token = ""
 
