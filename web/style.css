@@ -197,3 +197,13 @@ dialog label { display: flex; flex-direction: column; gap: 5px; font-size: 13px;
   .log, .composer { padding-left: 16px; padding-right: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .msg.pending::after { animation: none; } }
+
+.asks li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.asks li p { margin: 0 0 6px; font-size: 13px; line-height: 1.55; }
+.asks li input { width: 100%; }
+.choices { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+.choice { font-size: 12px; padding: 4px 9px; border-radius: 12px; border: 1px solid var(--line);
+  background: transparent; color: inherit; cursor: pointer; text-align: left; }
+.choice:hover { border-color: var(--accent, #7fa6d6); }
+.choice.on { border-color: var(--accent, #7fa6d6); background: rgba(127, 166, 214, .16); }
+.choice.submit { margin-top: -2px; margin-bottom: 6px; }

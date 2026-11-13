@@ -48,6 +48,7 @@ async function refresh() {
   colorOf = {};
   (S.day?.tasks || []).forEach((t, i) => (colorOf[t.id] = COLORS[i % COLORS.length]));
   renderHeader(); renderThread(); renderNow(); renderPlan(); renderInbox(); renderProjects();
+  renderAsks();
   if (!$("model").options.length) {
     for (const m of S.models) $("model").add(new Option(m, m));
     $("model").value = localStorage.getItem("model") || S.default_model;
@@ -190,6 +191,60 @@ function renderInbox() {
     const li = document.createElement("li");
     li.innerHTML = `<time>${i.ts.slice(11, 16)}</time><span>${esc(i.text)}</span><button class="link" title="处理掉">处理</button>`;
     li.querySelector("button").onclick = async () => { await api(`/api/inbox/${i.id}/close`, {}); refresh(); };
+    ul.append(li);
+  }
+}
+
+async function renderAsks() {
+  let d;
+  try { d = await api("/api/questions"); } catch { return; }
+  const box = $("askBlock"), ul = $("asks");
+  ul.innerHTML = "";
+  $("askCount").textContent = d.total || "";
+  box.hidden = !d.items.length;
+  for (const q of d.items) {
+    const li = document.createElement("li");
+    const p = document.createElement("p");
+    p.textContent = q.text;
+    const choices = document.createElement("div");
+    choices.className = "choices";
+    const send = async (v, node) => {
+      if (!v) return;
+      if (node) node.disabled = true;
+      try { await api(`/api/questions/${q.id}/answer`, { text: v }); renderAsks(); }
+      catch (err) { if (node) node.disabled = false; alert(err.message); }
+    };
+    const picked = new Set();
+    for (const o of q.options || []) {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "choice"; b.textContent = o;
+      if (q.multi) {
+        b.onclick = () => {
+          if (picked.has(o)) { picked.delete(o); b.classList.remove("on"); }
+          else { picked.add(o); b.classList.add("on"); }
+        };
+      } else {
+        b.onclick = () => send(o, b);
+      }
+      choices.append(b);
+    }
+    li.append(p, choices);
+    if (q.multi) {
+      const ok = document.createElement("button");
+      ok.type = "button"; ok.className = "choice submit"; ok.textContent = "记下";
+      ok.onclick = () => send([...picked].join("、"), ok);
+      li.append(ok);
+    }
+    const form = document.createElement("form");
+    form.innerHTML = '<input placeholder="都不合适？自己写">';
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const v = form.querySelector("input").value.trim();
+      if (!v) return;
+      form.querySelector("input").disabled = true;
+      await send(v);
+    };
+    li.append(form);
     ul.append(li);
   }
 }

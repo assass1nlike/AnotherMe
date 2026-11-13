@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "workbench", "runtimeExecutable": ".venv/Scripts/python", "runtimeArgs": ["-m", "uvicorn", "workbench.server:app", "--host", "127.0.0.1", "--port", "8799"], "port": 8799 }
+  ]
+}

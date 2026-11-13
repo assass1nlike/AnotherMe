@@ -5,7 +5,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import config, core, memory, remote
+from . import ask, config, core, memory, remote
 from .agent import Agent
 
 cfg = config.load()
@@ -155,6 +155,23 @@ class ChatIn(BaseModel):
 @app.post("/api/chat")
 def chat(b: ChatIn):
     return agent.chat(b.text, b.model)
+
+
+@app.get("/api/questions")
+def questions():
+    rows = ask.pending(cfg, 6, mark=False)
+    return {"items": [{"id": r["id"], "text": r["text"], "target": r["target"],
+                       "options": r.get("options") or [], "multi": bool(r.get("multi"))} for r in rows],
+            "total": ask.stats(cfg)}
+
+
+class AnswerIn(BaseModel):
+    text: str
+
+
+@app.post("/api/questions/{qid}/answer")
+def answer_question(qid: int, b: AnswerIn):
+    return {"result": ask.answer(cfg, qid, b.text)}
 
 
 @app.get("/api/messages")
