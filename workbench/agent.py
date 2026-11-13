@@ -7,7 +7,7 @@ from datetime import datetime
 
 from checklist import store as checklist
 
-from . import ask, chats, core, feishu, llm, memory, qq_export, remote, sessions, sources, survey, websearch
+from . import ask, chats, core, feishu, llm, memory, memlearn, qq_export, remote, sessions, sources, survey, websearch
 from .config import Config
 
 SYSTEM = """你是用户的个人工作助手，角色是“第二个我”：了解用户的科研项目、工作习惯和状态，帮用户规划每个工作日、记录每次切换，并在用户回到一件事时帮用户快速接上。用户是做科研的，项目大多在远程服务器上，实验常在 tmux 里跑。用户的痛点是一件事做久了会腻、想换，作息不规律。
@@ -273,6 +273,7 @@ class Agent:
                     if p["synced_commit"]:
                         memory.run_job(c, p["name"], "sync", memory.sync)
                 survey.refresh_stale(c)
+                memlearn.catch_up_later(c)
                 try:
                     qs = ask.pending(c, 2)
                 except Exception:
@@ -399,4 +400,5 @@ class Agent:
             except Exception as e:
                 reply = f"调用模型失败：{e}"
             core.add_message("assistant", reply, json.dumps(calls, ensure_ascii=False))
+            memlearn.catch_up_later(self.cfg)
             return {"reply": reply, "tools": calls}
