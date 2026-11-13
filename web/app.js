@@ -342,11 +342,11 @@ function renderRunning(list) {
   }
 }
 
-async function renderServers() {
+async function renderServers(fresh = false) {
   const box = $("servers");
   if (!box.children.length) box.innerHTML = `<p class="count">连接中</p>`;
   let list;
-  try { list = await api("/api/servers"); } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  try { list = await api(`/api/servers${fresh ? "?fresh=true" : ""}`); } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
   renderRunning(list);
   box.innerHTML = list.map((s) => {
     if (!s.ok) return `<div class="server"><div class="name">${esc(s.server)}</div><p class="err">${esc(s.error)}</p></div>`;
@@ -569,7 +569,7 @@ $("refreshModels").onclick = async () => {
   } catch (e) { b.textContent = "刷新失败"; setTimeout(() => (b.textContent = "刷新模型"), 2500); }
   b.disabled = false;
 };
-$("refreshServers").onclick = renderServers;
+$("refreshServers").onclick = () => renderServers(true);
 
 // ---------- 启动 ----------
 
@@ -579,4 +579,4 @@ setInterval(tickTimer, 1000);
 setInterval(() => { if (!busy) refresh(); }, 30000);
 // 有档案在后台更新时，更频繁地刷新进度
 setInterval(() => { if (!busy && S?.projects.some((p) => p.job?.state === "running")) refresh(); }, 4000);
-setInterval(renderServers, 60000);
+setInterval(() => renderServers(), 60000);

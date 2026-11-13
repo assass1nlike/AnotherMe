@@ -1,4 +1,5 @@
-from concurrent.futures import ThreadPoolExecutor
+import threading
+import time
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -218,7 +219,24 @@ def messages():
     return core.messages(limit=80)
 
 
-def _server_jobs(s):
+_job_cache: dict[str, tuple[float, dict]] = {}
+_job_lock = threading.Lock()
+JOB_TTL = 15  # 秒。前端会轮询，同一个结果别重复去采集
+
+
+def _server_jobs(s, fresh: bool = False):
+    """一台机器的 GPU 和任务。短时间内的重复请求复用上次结果，避免叠加 ssh。"""
+    with _job_lock:
+        hit = _job_cache.get(s.name)
+        if hit and not fresh and time.time() - hit[0] < JOB_TTL:
+            return hit[1]
+    res = _collect_jobs(s)
+    with _job_lock:
+        _job_cache[s.name] = (time.time(), res)
+    return res
+
+
+def _collect_jobs(s):
     st = remote.status(cfg, s.name)
     if not st.get("ok"):
         return st
@@ -233,9 +251,9 @@ def _server_jobs(s):
 
 
 @app.get("/api/servers")
-def servers():
-    with ThreadPoolExecutor(len(cfg.servers) or 1) as ex:
-        return list(ex.map(_server_jobs, cfg.servers))
+def servers(fresh: bool = False):
+    # 一台一台来。147 通过 tstar_out 那台跳板机，两台并发会撞上跳板的连接限流
+    return [_server_jobs(s, fresh) for s in cfg.servers]
 
 
 @app.get("/api/days")
