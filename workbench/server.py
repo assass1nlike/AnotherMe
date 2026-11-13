@@ -5,7 +5,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import ask, config, core, memory, remote
+from . import ask, config, core, memlearn, memory, remote
 from .agent import Agent
 
 cfg = config.load()
@@ -24,6 +24,15 @@ async def _biz_error(_: Request, e: core.Error):
 @app.get("/")
 def index():
     return FileResponse(WEB / "index.html")
+
+
+@app.on_event("shutdown")
+def _flush_memory():
+    """退出前把这段对话整理进个人档案。整理不完的，下次启动接着补。"""
+    try:
+        memlearn.finish(cfg)
+    except Exception:
+        pass
 
 
 @app.get("/api/state")
@@ -155,6 +164,11 @@ class ChatIn(BaseModel):
 @app.post("/api/chat")
 def chat(b: ChatIn):
     return agent.chat(b.text, b.model)
+
+
+@app.post("/api/flush")
+def flush_memory():
+    return {"result": memlearn.finish(cfg, timeout=120)}
 
 
 @app.get("/api/questions")

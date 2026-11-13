@@ -147,28 +147,36 @@ def catch_up(cfg: Config) -> str:
             _one(cfg, batch)
             n += 1
             _save_last(batch[-1]["ts"], max(r["id"] for r in batch))
+        _pending.clear()
         return f"整理完成，{n} 段"
     finally:
         _lock.release()
 
 
-IDLE_SECONDS = 8
-_timer: threading.Timer | None = None
+_pending = threading.Event()
 
 
-def catch_up_later(cfg: Config, idle: float = IDLE_SECONDS) -> None:
-    """每轮对话之后调用：等一会儿没有新消息再整理，连着说几句时只整理一次。"""
-    global _timer
-    with _lock:
-        if _timer:
-            _timer.cancel()
-        _timer = threading.Timer(idle, lambda: _run(cfg))
-        _timer.daemon = True
-        _timer.start()
+def note(cfg: Config, **_):
+    """对话有更新时记一笔，真正整理放到退出时。"""
+    _pending.set()
 
 
-def _run(cfg: Config) -> None:
-    try:
-        catch_up(cfg)
-    except Exception:
-        pass
+def finish(cfg: Config, timeout: float = 180) -> str:
+    """退出前把没整理的对话整理掉。超时就不等了，下次启动接着补。"""
+    if not _pending.is_set():
+        return "没有新对话"
+    box: list[str] = []
+    th = threading.Thread(target=lambda: box.append(catch_up(cfg)), daemon=True)
+    th.start()
+    th.join(timeout)
+    if th.is_alive():
+        return "整理还没完成，下次启动时接着来"
+    return box[0] if box else "整理结束"
+
+
+def pending() -> bool:
+    return _pending.is_set()
+
+
+def clear_pending():
+    _pending.clear()

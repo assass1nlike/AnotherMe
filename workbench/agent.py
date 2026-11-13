@@ -286,7 +286,7 @@ class Agent:
                     if p["synced_commit"]:
                         memory.run_job(c, p["name"], "sync", memory.sync)
                 survey.refresh_stale(c)
-                memlearn.catch_up_later(c)
+                memlearn.finish(c, timeout=20)
                 try:
                     qs = ask.pending(c, 2)
                 except Exception:
@@ -421,5 +421,5 @@ class Agent:
             except Exception as e:
                 reply = f"调用模型失败：{e}"
             core.add_message("assistant", reply, json.dumps(calls, ensure_ascii=False))
-            memlearn.catch_up_later(self.cfg)
+            memlearn.note(self.cfg)
             return {"reply": reply, "tools": calls}

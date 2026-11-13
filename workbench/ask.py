@@ -246,7 +246,8 @@ def _answer_profile(section: str, question: str, answer: str) -> None:
         while j < len(lines) and not lines[j].startswith("## "):
             j += 1
         body = [l for l in lines[idx + 1:j] if l.strip()]
-        body.append(bullet)
+        if bullet not in body:  # 同一个答案问两遍时不要重复写
+            body.append(bullet)
         lines = lines[:idx + 1] + [""] + body + [""] + lines[j:]
     text = "\n".join(lines).rstrip() + "\n"
     # 每节的种子问题都答过之后，去掉“未建档”标记
