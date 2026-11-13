@@ -152,6 +152,23 @@ def catch_up(cfg: Config) -> str:
         _lock.release()
 
 
-def catch_up_later(cfg: Config) -> None:
-    """每轮对话之后调用：放到后台，不挡回复。"""
-    threading.Thread(target=lambda: catch_up(cfg), daemon=True).start()
+IDLE_SECONDS = 8
+_timer: threading.Timer | None = None
+
+
+def catch_up_later(cfg: Config, idle: float = IDLE_SECONDS) -> None:
+    """每轮对话之后调用：等一会儿没有新消息再整理，连着说几句时只整理一次。"""
+    global _timer
+    with _lock:
+        if _timer:
+            _timer.cancel()
+        _timer = threading.Timer(idle, lambda: _run(cfg))
+        _timer.daemon = True
+        _timer.start()
+
+
+def _run(cfg: Config) -> None:
+    try:
+        catch_up(cfg)
+    except Exception:
+        pass
