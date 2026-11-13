@@ -208,11 +208,22 @@ async function renderAsks() {
     p.textContent = q.text;
     const choices = document.createElement("div");
     choices.className = "choices";
+    const status = document.createElement("p");
+    status.className = "askstatus";
     const send = async (v, node) => {
       if (!v) return;
       if (node) node.disabled = true;
-      try { await api(`/api/questions/${q.id}/answer`, { text: v }); renderAsks(); }
-      catch (err) { if (node) node.disabled = false; alert(err.message); }
+      status.textContent = `正在记录：${v}`;
+      try {
+        const r = await api(`/api/questions/${q.id}/answer`, { text: v });
+        status.textContent = `已记下 · ${r.result || ""}`;
+        li.classList.add("done");
+        setTimeout(renderAsks, 1200);
+      } catch (err) {
+        if (node) node.disabled = false;
+        status.textContent = `没记上：${err.message}`;
+        li.classList.add("failed");
+      }
     };
     const picked = new Set();
     for (const o of q.options || []) {
@@ -228,7 +239,7 @@ async function renderAsks() {
       }
       choices.append(b);
     }
-    li.append(p, choices);
+    li.append(p, choices, status);
     if (q.multi) {
       const ok = document.createElement("button");
       ok.type = "button"; ok.className = "choice submit"; ok.textContent = "记下";

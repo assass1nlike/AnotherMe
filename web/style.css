@@ -216,3 +216,7 @@ dialog label { display: flex; flex-direction: column; gap: 5px; font-size: 13px;
   background: var(--panel); color: var(--muted);
 }
 .msg:hover .rewind, .msg .rewind:focus-visible { opacity: 1; }
+.asks .askstatus { margin: 0 0 4px; font-size: 12px; color: var(--faint); min-height: 0; }
+.asks .askstatus:empty { display: none; }
+.asks li.failed .askstatus { color: var(--stuck); }
+.asks li.done { opacity: .55; }
