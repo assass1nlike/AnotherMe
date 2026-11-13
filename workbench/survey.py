@@ -49,6 +49,7 @@ RULES = """你在维护一台远程服务器的档案。这台机器是用户做
 
 规则：
 - 只写材料里有的，不推测用途。
+- 目录体积要连隐藏目录（.cache、.local、.nvm、.conda 等）一起算。只算可见目录时常和总量对不上，别写成“空间不知去哪了”。
 - 保留已有条目，除非新材料表明它过时了。过时的（目录被删了）从“目录与内容”移走，在“勘察记录”里提一句。
 - 全文控制在 3000 字以内。
 - 输出格式：只输出需要修改的节，每节以“## 节名”开头。没有变化的节不要输出。没有任何需要修改的内容时只输出“无变化”。不要解释。"""
@@ -93,6 +94,8 @@ echo '## roots'
 for r in __ROOTS__; do
   echo "### $r"
   timeout 25 du -sh "$r"/* 2>/dev/null | sort -h | tail -25
+  echo "### $r（含隐藏项）"
+  timeout 15 du -sh "$r"/.[!.]* 2>/dev/null | sort -h | tail -12
 done
 echo '## dirs'
 for r in __ROOTS__; do
@@ -134,7 +137,7 @@ done
 echo '### ~'
 ls ~ 2>/dev/null | head -20
 echo '## home-du'
-timeout 20 du -sh ~/* 2>/dev/null | sort -h | tail -10
+timeout 20 du -sh ~/* ~/.[!.]* 2>/dev/null | sort -h | tail -14
 """
 
 

@@ -72,6 +72,40 @@ _locks: dict[str, threading.Lock] = {}
 jobs: dict[str, dict] = {}  # 项目名 -> {"state": running|done|error, "kind", "msg", "ts"}
 
 
+def section_present(text: str, title: str) -> bool:
+    """这一节有没有实际内容（去掉 HTML 注释和空行后）。"""
+    body = re.sub(r"<!--.*?-->", "", section_text(text, title))
+    return bool(body.strip())
+
+
+def section_text(text: str, title: str) -> str:
+    m = re.search(r"^## " + re.escape(title) + r"\s*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+    return m.group(1) if m else ""
+
+
+def mentioned_projects(profile: str) -> list[str]:
+    """个人档案“在管理的项目”一节里列的名字。"""
+    out = []
+    for line in section_text(profile, "在管理的项目").splitlines():
+        s = line.strip()
+        if s.startswith(("- ", "* ")):
+            name = re.split(r"（|\(|，|,", s[2:].strip())[0].strip()
+            if name:
+                out.append(name)
+    return out
+
+
+def index() -> list[dict]:
+    """所有项目档案的概况：名字、一句话、同步时间、字数。"""
+    out = []
+    for p in core.list_projects():
+        text = read(p["name"])
+        out.append({"name": p["name"], "server": p["server"], "path": p["path"],
+                    "one": section(p["name"], "一句话"), "synced": p["synced_ts"],
+                    "commit": p["synced_commit"], "chars": len(text)})
+    return out
+
+
 def _safe(name: str) -> str:
     return re.sub(r'[\\/:*?"<>|]', "_", name)
 
@@ -121,9 +155,20 @@ def _chunks(text: str, size: int = CHUNK, boundary: str = r"(?m)^(?=#{1,3} )") -
 
 
 def _split(text: str) -> tuple[str, list[list[str]]]:
-    """把档案拆成开头部分和 [节名, 内容] 列表。"""
-    parts = re.split(r"(?m)^## (.+?)\s*$", text)
-    return parts[0], [[parts[i].strip(), parts[i + 1]] for i in range(1, len(parts), 2)]
+    """把档案拆成开头部分和 [节名, 内容] 列表。
+
+    模型有时会在节前面加一段解释，或者把节放进代码块，这里都能认出来。
+    """
+    text = re.sub(r"^```\w*\n|\n```$", "", text.strip())
+    marks = list(re.finditer(r"(?m)^#{1,4}\s*(.+?)\s*$", text))
+    if not marks:
+        return text, []
+    head = text[:marks[0].start()]
+    secs = []
+    for i, m in enumerate(marks):
+        end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
+        secs.append([m.group(1).strip(), text[m.end():end]])
+    return head, secs
 
 
 def _update(cfg: Config, name: str, dossier: str, material: str, source: str, rules: str = RULES) -> str:

@@ -21,6 +21,17 @@ SYSTEM = """你是用户的个人工作助手，角色是“第二个我”：�
 # 项目档案
 {dossiers}
 
+# 我的记忆
+下面是我现在掌握的。缺口列在那儿，合适的时候就补。
+{memory}
+
+## 详略
+记忆要全，回答要有主次。用户要的是“随时能查到任何事”，不是“每件事都同等重要”。
+- 记的时候不筛选：文件、会话、聊天、服务器状态、项目进展，能拿到的都进档案，不要因为“看起来不重要”就漏掉。
+- 说的时候要拣：先给结论，再给依据；细节分层，用户追问再展开。一次回复里不分主次地罗列所有查到的东西，等于没说。
+- 判断重要性看用户当下在做什么。今天在推 EvalScientist 的投稿，那它的实验进度是主线；CV-unlearn 的一个旧目录占了多少空间是背景。背景可以一句话带过，或者只在被问到时提。
+- 主动纠正和提醒优先级高：和用户的判断冲突、有遗漏、有风险，直说。日常寒暄、已知信息的复述，尽量不占篇幅。
+
 # 流程
 
 ## 建档
@@ -245,6 +256,34 @@ def _brief_state() -> str:
     return "\n".join(lines)
 
 
+def _memory_overview(cfg: Config) -> str:
+    """我还知道什么、还缺什么。每轮都带上，让助手清楚自己的记忆边界。"""
+    from . import ask, survey
+    lines = []
+    prof = core.read_profile()
+    filled = [s for s in ("身份与研究方向", "工作习惯", "近期状态") if memory.section_present(prof, s)]
+    missing = [s for s in ("身份与研究方向", "工作习惯", "近期状态") if s not in filled]
+    lines.append("个人档案：" + ("、".join(filled) + "已有内容" if filled else "空的")
+                 + ("；" + "、".join(missing) + "还空着" if missing else ""))
+    idx = memory.index()
+    if idx:
+        for x in idx:
+            note = f"同步于 {x['synced'][:10]}" if x["synced"] else "还没建档"
+            lines.append(f"项目档案 {x['name']}（{x['server']}:{x['path']}，{note}，{x['chars']} 字）："
+                         f"{x['one'].splitlines()[0][:60] if x['one'] else '无摘要'}")
+    else:
+        lines.append("项目档案：一份都没有")
+    mention = memory.mentioned_projects(prof)
+    known = {x["name"] for x in idx}
+    gaps = [m for m in mention if m not in known and not any(m in k or k in m for k in known)]
+    if gaps:
+        lines.append("个人档案里提到、但还没有项目档案的：" + "、".join(gaps)
+                     + "。先 scan_projects 找它们的目录，确认后 upsert_project 再 sync_project。")
+    lines.append("服务器档案：\n" + survey.listing(cfg))
+    lines.append(ask.stats(cfg))
+    return "\n".join(lines)
+
+
 def _sync_note(p: dict) -> str:
     job = memory.jobs.get(p["name"])
     if job and job["state"] == "running":
@@ -411,7 +450,8 @@ class Agent:
         with self.lock:
             core.add_message("user", text)
             servers = "，".join(f"{s.name}（ssh {s.host}，项目目录 {' '.join(s.roots)}）" for s in self.cfg.servers)
-            system = (SYSTEM.format(profile=core.read_profile(), state=_brief_state(), dossiers=_dossiers())
+            system = (SYSTEM.format(profile=core.read_profile(), state=_brief_state(), dossiers=_dossiers(),
+                                    memory=_memory_overview(self.cfg))
                       + f"\n\n# 服务器\n{servers}")
             calls: list[dict] = []
 
