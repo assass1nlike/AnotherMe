@@ -84,8 +84,6 @@ th { color: var(--muted); font-weight: 500; font-size: 13px; }
 <nav>
   <div class="brand">AnotherMe</div>
   <div class="sub">使用说明</div>
-  <a href="#start">安装与启动</a>
-  <a href="#config">配置</a>
   <div class="group">主程序</div>
   <a href="#day">一个工作日的流程</a>
   <a href="#switch">切换与续接</a>
@@ -106,29 +104,7 @@ th { color: var(--muted); font-weight: 500; font-size: 13px; }
 <main>
 <h1>AnotherMe 使用说明</h1>
 <p class="lead">给科研工作者用的每日工作助手。它管两件事：帮你规划每个工作日、记住每次切换停在哪；不断从服务器、本机文件和对话里积累对项目和工作的认识。</p>
-
-<h2 id="start">安装与启动</h2>
-<p>需要 Python 3.11 以上。在项目目录里执行一次：</p>
-<pre><code>python -m venv .venv
-.venv\Scripts\pip install -r requirements.txt
-copy config.example.toml config.toml</code></pre>
-<p>之后双击三个启动文件之一，或在命令行运行对应的模块：</p>
-<table>
-  <tr><th>文件</th><th>启动的东西</th></tr>
-  <tr><td><code>start.bat</code></td><td>主程序，浏览器打开 <code>http://127.0.0.1:8765</code></td></tr>
-  <tr><td><code>progress.bat</code></td><td>日期进度，一个独立窗口</td></tr>
-  <tr><td><code>checklist.bat</code></td><td>角落清单，屏幕角上的置顶小窗</td></tr>
-</table>
-<p>三个程序互不影响，各开各的。主程序关掉不影响另外两个。</p>
-
-<h2 id="config">配置</h2>
-<p>所有配置在 <code>config.toml</code>，它不进版本库。</p>
-<h3>模型</h3>
-<p><code>[[models]]</code> 里每段一个模型，<code>name</code> 是界面上显示的名字，<code>provider</code> 取 <code>anthropic</code> 或 <code>openai</code>，<code>base_url</code> 留空用官方地址，填了走中转。<code>api_key</code> 留空时从环境变量读。<code>default_model</code> 指定默认用哪个。</p>
-<h3>服务器</h3>
-<p>每台机器一段 <code>[[servers]]</code>：<code>name</code> 是显示名，<code>host</code> 是本机 <code>~/.ssh/config</code> 里的 Host 名，<code>roots</code> 是放项目的目录。工作区跨多个挂载点时全部写上，例如 <code>["/data1/zangyihe", "/data3/zangyihe"]</code>。连接用免密登录，不需要密码。</p>
-<h3>其它</h3>
-<p><code>[chats.wechat]</code>、<code>[chats.qq]</code>、<code>[feishu]</code> 等信息来源的配置见下面的“信息来源”。<code>[app]</code> 里的 <code>sync_model</code> 指定整理档案用哪个模型，<code>codex = false</code> 可以关掉读取 Codex 会话。</p>
+<p class="lead">这份说明只讲怎么用。安装、模型和服务器地址等配置见 README。</p>
 
 <h2 id="day">一个工作日的流程</h2>
 <p>工作日从“开工”开始，到“收工”结束，可以跨过午夜，不依赖固定时间。</p>
@@ -190,13 +166,11 @@ copy config.example.toml config.toml</code></pre>
 <h3>本机会话</h3>
 <p>Claude Code 和 Codex 的对话会建成本机索引（<code>data/sessions.db</code>），只收你和助手的发言，跳过工具调用和过程旁白。首次建索引约 20 秒，按文件修改增量更新。可以按关键词、目录、日期查。</p>
 <h3>微信</h3>
-<p>微信的库是加密的，助手每次查询前会把有变化的库解到 <code>data/wechat/</code>，连同还没合并进主文件的最新消息，耗时一两秒。密钥取自 WeChatDataAnalysis（先用它取过一次密钥才行），只在本机使用，不发给模型。密钥失效时会退回它以前解出的旧副本，并说明记录只到什么时候。</p>
+<p>直接问助手某个联系人或群最近聊了什么就行。微信的库是加密的，助手每次查询前会在后台把有变化的库解出来，连同还没合并进主文件的最新消息，耗时一两秒。密钥只在本机使用，不发给模型。密钥失效时会退回以前解出的副本，并说明记录只到什么时候。</p>
 <h3>QQ</h3>
-<p>优先用导出：在 QQ 的消息管理器里把会话导出成 txt 或 mht，放进 <code>data/qq_export/</code>，助手按会话、时间、关键词查，文件改了自动重读。这是快照，但完整、不依赖登录。协议端接口（LLBot 等 OneBot 11 实现）可选配置，只给服务器漫游的历史，一般用不上。</p>
+<p>QQ 没有可以直接读取的本地接口，所以走导出这条路：在 QQ 的消息管理器里把会话导出成 txt 或 mht，放进 <code>data/qq_export/</code>，助手就能按会话、时间、关键词查，文件改了会自动重读。导出不是实时的，但完整、不需要登录任何第三方。想更新，再导一次放进去即可，重复的文件不会重复入库。</p>
 <h3>飞书日程</h3>
-<p>通过本机 <code>lark-cli</code> 查询。先运行：</p>
-<pre><code>lark-cli auth login --scope "calendar:calendar.event:read" --no-wait --json</code></pre>
-<p>然后按提示完成授权。之后助手能查日程、看未来几天、按关键词搜。</p>
+<p>助手能查日程、看未来几天的安排、按关键词搜。日程数据来自本机的 <code>lark-cli</code>，授权已经在配置时完成。</p>
 <h3>联网</h3>
 <p>走模型服务端的网页搜索，返回带来源链接的摘要，查论文、新闻、事实用。</p>
 
@@ -239,15 +213,15 @@ copy config.example.toml config.toml</code></pre>
 
 <h2 id="faq">常见问题</h2>
 <h3>助手说连不上服务器</h3>
-<p>先在本机终端里 <code>ssh &lt;host&gt;</code> 试一次。要求免密登录，且 <code>config.toml</code> 里的 <code>host</code> 与 <code>~/.ssh/config</code> 的 Host 名一致。</p>
-<h3>微信读不到，或只到某一天</h3>
-<p>密钥失效了。用 WeChatDataAnalysis 重新取一次密钥（它会写 <code>account_keys.json</code>），助手下次查询会自动解密。如果微信数据目录不在默认位置，在 <code>[chats.wechat]</code> 里设 <code>storage</code>。</p>
+<p>在终端里 <code>ssh &lt;host&gt;</code> 试一次，能进去就说明是助手那边的问题，告诉它重试；进不去说明网络或服务器本身有问题。</p>
+<h3>微信只读得到某一天之前的消息</h3>
+<p>解密用的密钥过期了。让助手重新取一次密钥，或者先手动查一次微信。</p>
 <h3>项目档案很久没更新</h3>
 <p>开工时自动同步；也可以在项目上点同步，或让助手强制重新通读。档案的“待确认”一节有内容时，助手会挑相关的问你。</p>
 <h3>服务器档案里的信息过时了</h3>
 <p>直接让助手重新勘察。开工时超过七天的档案也会自动重勘察。</p>
 <h3>飞书日程查不了</h3>
-<p>大概率是缺日历权限。按上面“飞书日程”的命令授权一次。</p>
+<p>多半是缺少日历权限，按 README 里的授权命令补一次。</p>
 <h3>换了模型、改完配置没生效</h3>
 <p>重启主程序。配置在启动时读取。</p>
 </main>
