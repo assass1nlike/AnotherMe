@@ -88,9 +88,11 @@ def mentioned_projects(profile: str) -> list[str]:
     """个人档案“在管理的项目”一节里列的名字。"""
     out = []
     for line in section_text(profile, "在管理的项目").splitlines():
+        if line[:1] not in ("-", "*"):  # 缩进的子条目是同一个项目下的研究线，不算项目
+            continue
         s = line.strip()
         if s.startswith(("- ", "* ")):
-            name = re.split(r"（|\(|，|,", s[2:].strip())[0].strip()
+            name = re.split(r"（|\(|，|,|：|:", s[2:].strip())[0].strip()
             if name:
                 out.append(name)
     return out
