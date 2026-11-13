@@ -546,6 +546,18 @@ $("input").addEventListener("keydown", (e) => {
 $("startBtn").onclick = () => send("开工");
 $("endBtn").onclick = () => send("收工");
 $("model").onchange = () => localStorage.setItem("model", $("model").value);
+$("refreshModels").onclick = async () => {
+  const b = $("refreshModels"); b.disabled = true; b.textContent = "刷新中";
+  try {
+    const r = await api("/api/models/refresh", {});
+    localStorage.removeItem("model");
+    $("model").options.length = 0;
+    await refresh();
+    b.textContent = `已更新 ${r.count} 个`;
+    setTimeout(() => (b.textContent = "刷新模型"), 2500);
+  } catch (e) { b.textContent = "刷新失败"; setTimeout(() => (b.textContent = "刷新模型"), 2500); }
+  b.disabled = false;
+};
 $("refreshServers").onclick = renderServers;
 
 // ---------- 启动 ----------

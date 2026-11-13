@@ -5,10 +5,11 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import ask, config, core, memlearn, memory, remote
+from . import ask, config, core, memlearn, memory, models, remote
 from .agent import Agent
 
 cfg = config.load()
+models.with_discovered(cfg)
 core.init()
 agent = Agent(cfg)
 app = FastAPI(title="AnotherMe")
@@ -170,6 +171,15 @@ class ChatIn(BaseModel):
 @app.post("/api/chat")
 def chat(b: ChatIn):
     return agent.chat(b.text, b.model)
+
+
+@app.post("/api/models/refresh")
+def refresh_models():
+    global cfg, agent
+    msg = models.refresh(cfg)
+    cfg = models.with_discovered(config.load())
+    agent = Agent(cfg)
+    return {"result": msg, "count": len(cfg.models)}
 
 
 @app.post("/api/flush")
