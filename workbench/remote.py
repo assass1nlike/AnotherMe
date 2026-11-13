@@ -178,3 +178,22 @@ def codex_dialogue(cfg: Config, server: str, path: str, since: float = 0, words:
 
 def tmux_tail(cfg: Config, server: str, session: str, lines: int = 40) -> str:
     return run(cfg, server, f"tmux capture-pane -p -t {shlex.quote(session)} -S -{int(lines)} | sed '/^$/d' | tail -n {int(lines)}")
+
+
+def tmux_send(cfg: Config, server: str, session: str, text: str, enter: bool = True) -> str:
+    """往 tmux 里的会话发一段话，类似人在那个窗口里打字。enter=false 时只填不回车。"""
+    if not session:
+        raise RemoteError("要给会话名")
+    s = shlex.quote(session)
+    exists = run(cfg, server, f"tmux has-session -t {s} 2>/dev/null && echo ok")
+    if "ok" not in exists:
+        raise RemoteError(f"{server} 上没有名为 {session} 的 tmux 会话")
+    before = tmux_tail(cfg, server, session, 6)
+    # -l 逐字原样发送，避免正文里的分号、引号被 tmux 当命令解析；换行单独发
+    run(cfg, server, f"tmux send-keys -t {s} -l -- {shlex.quote(text)}", timeout=30)
+    if enter:
+        run(cfg, server, f"tmux send-keys -t {s} Enter", timeout=30)
+    time.sleep(1.5)
+    after = tmux_tail(cfg, server, session, 12)
+    changed = after != before
+    return f"已发送到 {server}:{session}" + ("，会话有新的输出" if changed else "，会话暂时没有新输出") + f"：\n\n{after}"

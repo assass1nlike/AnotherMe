@@ -95,7 +95,8 @@ end_day 之后，系统会在后台把今天对话里关于各项目的信息沉
 - 任务、切换、收件箱，以及项目档案里的结论、进展、卡点、下一步，直接写，不用问。
 - 个人档案的任何改动，以及项目档案“研究问题与假设”“方法”两节的改动，先把要改的内容给用户看，确认后再写。
 - 会随时间变化的事实写明从什么时候开始，例如“（2026-11 起）”。被取代的旧事实移到“历史”部分，不要直接删。
-- 服务器只读，工具也只提供只读操作。
+- 服务器上的文件和 git 操作只读，不要改代码、不要提交。tmux_send 可以在会话里打字，用途限于：让服务器上的 Claude Code 或 Codex 继续做事、回答一个问题、检查状态；不要在跑实验的会话里乱发，发之前先 tmux_tail 确认那个会话在做什么，发完再读一次输出告诉用户结果。
+- 往 Claude Code 或 Codex 的会话里发话时，说清楚要它做什么、做到什么程度，像跟一个同事交代任务。
 
 # 回复风格
 用中文，简短直接，不要客套，不要把写进记录的内容整段复述给用户。中英文之间加空格。不要用双破折号。"""
@@ -171,6 +172,12 @@ TOOLS = [
                            ["server", "path"])},
     {"name": "tmux_tail", "description": "看服务器上某个 tmux 会话最近的输出，用于判断实验跑到哪了。",
      "parameters": _schema({"server": S, "session": S, "lines": I}, ["server", "session"])},
+    {"name": "tmux_send", "description": "往服务器上某个 tmux 会话里发一段话，相当于在那个窗口里打字。发给 Claude Code 或 Codex 的会话就是让它接着干；发给跑实验的会话可能中断正在跑的东西，先 tmux_tail 看一眼再发。",
+     "parameters": _schema({"server": S, "session": S, "text": S,
+                            "enter": {"type": "boolean", "description": "是否回车提交，默认是"}},
+                           ["server", "session", "text"])},
+    {"name": "list_tmux", "description": "列出服务器上的 tmux 会话：名字、所在目录、正在跑的命令、最近活动时间。",
+     "parameters": _schema({"server": S}, ["server"])},
     {"name": "local_list", "description": "列出本机某个目录的内容。只读。",
      "parameters": _schema({"path": S}, ["path"])},
     {"name": "local_read", "description": "读本机文件。start_line 从 1 开始，lines 默认 200 行。只读。",
@@ -346,6 +353,14 @@ class Agent:
                 return _dump(remote.read_file(c, a["server"], a["path"], a.get("lines", 120),
                                               a.get("from_end", False), a.get("start_line")))
             case "tmux_tail": return _dump(remote.tmux_tail(c, a["server"], a["session"], a.get("lines", 40)))
+            case "tmux_send":
+                return _dump(remote.tmux_send(c, a["server"], a["session"], a["text"], a.get("enter", True)))
+            case "list_tmux":
+                st = remote.status(c, a["server"], max_age=0)
+                rows = [f"{t['name']}  {t['path']}  {t['command']}  "
+                        f"{datetime.fromtimestamp(t['activity']):%m-%d %H:%M}"
+                        for t in st.get("tmux", []) if t.get("activity")]
+                return _dump("\n".join(rows) or "没有 tmux 会话")
             case "local_list": return sources.list_dir(a["path"])
             case "local_read": return sources.read(a["path"], a.get("start_line", 1), a.get("lines", 200))
             case "local_search": return sources.search(a["pattern"], a.get("path", ""), a.get("glob", ""))

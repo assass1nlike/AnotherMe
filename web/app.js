@@ -7,7 +7,7 @@ const TOOL_LABELS = {
   server_status: "查看服务器", scan_projects: "扫描项目", project_activity: "查看项目进展",
   survey_server: "勘察服务器", server_dossier: "读服务器档案",
   next_questions: "取要问的问题", answer_question: "记下回答", add_question: "记一个问题",
-  read_remote_file: "读取服务器文件", tmux_tail: "查看 tmux 输出", get_dossier: "读取项目档案",
+  read_remote_file: "读取服务器文件", tmux_tail: "查看 tmux 输出", tmux_send: "向服务器会话发送", list_tmux: "列出 tmux 会话", get_dossier: "读取项目档案",
   write_dossier: "更新项目档案", sync_project: "同步项目档案", search_code: "搜索项目代码",
   search_history: "查过往记录", search_codex: "查 Codex 对话",
   local_list: "查看本机目录", local_read: "读取本机文件", local_search: "搜索本机文件",
