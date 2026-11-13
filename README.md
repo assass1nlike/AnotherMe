@@ -20,7 +20,8 @@
 - 本机文件：`local_list`、`local_read`、`local_search` 可以看任意路径。凭据类文件（SSH 私钥、`.env`、`config.toml`、微信密钥等）一律拒绝读取，因为这些内容会被发到模型接口。
 - 本机会话：`search_sessions`、`recent_sessions`、`read_session` 查 Claude Code 和 Codex 的对话。索引在 `data/sessions.db`，只收用户和助手的发言，跳过工具调用和过程旁白，按文件修改增量更新，首次建索引约 20 秒。
 - 微信：`wechat_chats` 看最近会话，`wechat_messages` 读某个会话。微信的库是加密的，每次查询前 `workbench/wechat_db.py` 会把有变化的库解到 `data/wechat/`（连同还没合并进主文件的最新消息），耗时一两秒。密钥取自 WeChatDataAnalysis 保存的 `account_keys.json`，所以需要先用它取过一次密钥；密钥只在本机使用，不发给模型。密钥失效时退回它以前解出的旧副本，并说明记录只到什么时候。密钥文件或微信数据目录不在默认位置时，在 `config.toml` 的 `[chats.wechat]` 里设 `keys`、`storage`。
-- QQ：只有一条可用的路。QQ 的消息库是加密的，密钥不落盘（登录时向服务器换取，只存在 QQ 进程内存里），官方也不提供本地接口，所以实时读取要靠协议端：`qq_chats` 看最近会话，`qq_messages` 取历史消息，需要填 `address` 和 `token`（LLBot 等 OneBot 11 实现）。拿到的只是服务器漫游的那部分历史。
+- QQ（导出）：在 QQ 的消息管理器里把会话导出成 txt 或 mht，放进 `data/qq_export/`（可用 `[chats.qq]` 的 `export` 改路径），助手用 `qq_export_chats` 和 `qq_export_messages` 按会话、时间、关键词查，索引在 `data/qq_export.db`，文件改了会自动重读。这是快照，不实时，但完整、不需要登录任何第三方。
+- QQ（协议端，可选）：QQ 的消息库是加密的，密钥不落盘（登录时向服务器换取，只存在 QQ 进程内存里），官方也不提供本地接口，所以实时读取要靠协议端：`qq_chats` 看最近会话，`qq_messages` 取历史消息，需要填 `address` 和 `token`（LLBot 等 OneBot 11 实现）。拿到的只是服务器漫游的那部分历史。
 - 联网：`web_search` 走模型服务端的网页搜索，返回带来源链接的摘要。
 - 飞书日程：`feishu_agenda`、`feishu_upcoming`、`feishu_search`，通过本机 `lark-cli` 查询。先运行 `lark-cli auth login`，日历还需要 `calendar:calendar.event:read` 权限。
 
@@ -76,7 +77,7 @@ copy config.example.toml config.toml
 - `workbench/memory.py`：项目档案的建立、同步和沉淀。
 - `workbench/llm.py`：对两种模型接口的封装。
 - `workbench/remote.py`：通过 ssh 只读地查看服务器。
-- `workbench/sources.py`、`sessions.py`、`chats.py`、`feishu.py`、`websearch.py`：本机文件、本机会话、聊天记录、飞书日程和联网检索。`wechat_db.py` 负责解密微信的库。
+- `workbench/sources.py`、`sessions.py`、`chats.py`、`feishu.py`、`websearch.py`：本机文件、本机会话、聊天记录、飞书日程和联网检索。`wechat_db.py` 负责解密微信的库，`qq_export.py` 读 QQ 导出的聊天记录。
 - `workbench/server.py`：HTTP 接口。
 - `web/`：界面。
 - `progress/`：日期进度。`store.py` 负责日期的记录和对齐，`__main__.py` 是本地服务和窗口启动，`web/` 是界面。

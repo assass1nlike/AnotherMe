@@ -68,9 +68,11 @@ keys = ""
 storage = ""
 db = ""
 
-# QQ（只读）：协议端的 OneBot HTTP 接口（如 LLBot）。QQ 的消息库是加密的，
-# 密钥不落盘，所以只能走协议端登录后读取。长连接收推送用 ws，HTTP 只能查。
+# QQ（只读）：优先读导出的聊天记录。在 QQ 的消息管理器里把会话导出成 txt 或 mht，
+# 放进 export 指定的目录（默认 data/qq_export），助手即可按会话、时间、关键词查。
+# address 和 token 用于协议端（如 LLBot）的 OneBot 接口，可选。
 [chats.qq]
+export = ""
 address = ""
 token = ""
 
