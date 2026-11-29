@@ -60,12 +60,13 @@ def overview(cfg: Config, path: str) -> str:
             lines += ["", f"## {name}（开头）"]
             lines += f.read_text(encoding="utf-8", errors="replace").splitlines()[:120]
     lines += ["", "## 提交历史（新到旧）"]
-    lines += _run(path, ["log", "--format=%h %ci %s", "-n", "300"]).splitlines()
+    # 本机项目常是大仓库里的一个子目录，只看这个目录下的提交
+    lines += _run(path, ["log", "--format=%h %ci %s", "-n", "300", "--", "."]).splitlines()
     return "\n".join(lines)
 
 
 def changes_since(cfg: Config, path: str, commit: str) -> str:
-    log = _run(path, ["log", f"{commit}..HEAD", "--format=%h %ci %s", "-n", "200"])
+    log = _run(path, ["log", f"{commit}..HEAD", "--format=%h %ci %s", "-n", "200", "--", "."])
     stat = _run(path, ["diff", "--stat=160", commit, "--", ".", ":(exclude)exps.md"])
     return f"## 新提交\n{log}\n## 改动文件统计\n{stat}"
 
