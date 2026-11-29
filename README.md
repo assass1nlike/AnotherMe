@@ -26,6 +26,12 @@
 - 联网：`web_search` 走模型服务端的网页搜索，返回带来源链接的摘要。
 - 飞书日程：`feishu_agenda`、`feishu_upcoming`、`feishu_search`，通过本机 `lark-cli` 查询。先运行 `lark-cli auth login`，日历还需要 `calendar:calendar.event:read` 权限。
 
+## 本机工作目录
+
+助手熟知用户自己维护的目录布局说明（`[workspace]` 的 `layout`，默认是 everlasting 下的 `invisible/tools/routine/workdir-arrangement.md`），每轮对话直接读原文，并附上 `research/` 下各科研项目的索引：阶段（在做或 `others/ideas` 里的尝试中）、`determined.md` 的大小和更新时间、文末写的服务器路径、一句概要。布局里各部分不等权，`research/` 最重要。
+
+`determined.md` 是用户自己写的项目核心文档，项目档案建档和同步时会一并读进去，研究问题、方法、故事以它为准，和 `exps.md` 或 Codex 对话冲突时写进“待确认”。同名的 research 项目自动关联；名字不同或一个仓库对应几条研究线时，在项目的 `docs` 字段里写路径，多份用分号隔开。
+
 ## 服务器档案
 
 每台服务器一份档案（`data/servers/<服务器>.md`），回答“这台机器上有什么、哪些还在动、哪些可以清理”，和项目档案互补：项目档案回答“这个项目做到哪了”。
@@ -93,7 +99,7 @@ copy config.example.toml config.toml
 
 - `workbench/core.py`：数据和业务逻辑，存储在 `data/workbench.db`（SQLite），档案在 `data/profile.md`。
 - `workbench/agent.py`：助手的提示词和工具。
-- `workbench/survey.py`：服务器勘察和服务器档案（`data/servers/`）。`jobs.py` 从 GPU 和进程数据认出正在跑的任务，给它们起名、配色、按任务切分 GPU 用量。
+- `workbench/survey.py`：服务器勘察和服务器档案（`data/servers/`）。`workspace.py` 读本机目录布局和 research 索引。`localrepo.py` 让本机项目也能建档。`jobs.py` 从 GPU 和进程数据认出正在跑的任务，给它们起名、配色、按任务切分 GPU 用量。
 - `workbench/ask.py`：提问队列和回答的归档。`memlearn.py` 从对话里提炼个人档案的更新。
 - `workbench/memory.py`：项目档案的建立、同步和沉淀。
 - `workbench/llm.py`：对两种模型接口的封装。

@@ -9,6 +9,7 @@ import json
 import re
 import threading
 from datetime import datetime
+from pathlib import Path
 
 from . import core, llm, localrepo, remote
 from .config import Config
@@ -58,6 +59,7 @@ RULES = """你在维护一个科研项目的档案。档案是“第二个我”
 - 保留档案里已有的内容，除非新材料表明它过时了；过时的内容移到“历史”，不要直接删。
 - 全文控制在 4000 字以内。超了就压缩较旧、较次要的内容，先压缩“历史”。
 - 材料以 git diff 形式给出时，“+”开头的行是新增，“-”开头的行是删除。
+- 材料是 determined.md 时：这是用户自己写、自己读的项目核心文档（故事骨架、方法、实验、想法），研究问题、方法、故事以它为准；和 exps.md 或 Codex 对话冲突时，以 determined.md 为用户的当前认识，把冲突写进“待确认”。出处写成（determined.md「节名」）。
 - 材料是用户与 Codex（在服务器上帮用户写代码、跑实验的编程助手）的对话时：用户的话反映意图、要求和决定，是决策记录和下一步的重要来源；Codex 的话是它的汇报，可能有误，数字优先以 exps.md 为准。出处写成（Codex 对话 2026-10-16）。Codex 的执行细节（改了哪个文件、修了什么小 bug）一般不用记，除非影响结论或后续工作。
 - 修改一节时，没受新材料影响的条目保留原文，不要换说法、调格式。
 - 输出格式：只输出需要修改的节，每节以“## 节名”开头，后面是该节修改后的完整内容。没有变化的节不要输出，程序会原样保留。节名必须是档案里已有的。没有任何需要修改的内容时，只输出“无变化”。不要任何解释。"""
@@ -235,18 +237,33 @@ def _read_codex(cfg: Config, name: str, p: dict, dossier: str, since: float) -> 
     return dossier, len(rows)
 
 
-def _exps_cache(name: str):
-    return _dir() / ".exps" / f"{_safe(name)}.md"
+def _exps_cache(name: str, kind: str = ""):
+    return _dir() / ".exps" / f"{_safe(name)}{'.' + kind if kind else ''}.md"
 
 
-def _save_exps(name: str, text: str):
-    _exps_cache(name).parent.mkdir(parents=True, exist_ok=True)
-    _exps_cache(name).write_text(text, encoding="utf-8")
+def _save_exps(name: str, text: str, kind: str = ""):
+    _exps_cache(name, kind).parent.mkdir(parents=True, exist_ok=True)
+    _exps_cache(name, kind).write_text(text, encoding="utf-8")
 
 
-def _exps_diff(name: str, text: str) -> str:
+def _determined(cfg: Config, p: dict) -> tuple[str, str]:
+    """项目对应的 determined.md：（路径，全文）。一个仓库下有几条研究线时可以对应多份，用分号隔开。"""
+    from . import workspace
+    paths = [x.strip() for x in workspace.doc_for(cfg, p).split(";") if x.strip()]
+    texts = []
+    for path in paths:
+        try:
+            body = Path(path).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        head = f"# 《{Path(path).parent.name}/determined.md》\n\n"
+        texts.append(body if len(paths) == 1 else head + body)
+    return "；".join(paths), "\n\n".join(texts)
+
+
+def _exps_diff(name: str, text: str, kind: str = "") -> str:
     """和上次读到的 exps.md 比较，只返回新的改动。不依赖 git，未提交的改动也只会被读一次。"""
-    cache = _exps_cache(name)
+    cache = _exps_cache(name, kind)
     if not cache.exists():  # 早于这个缓存机制建的档案：当作已读过，从现在开始比对
         return ""
     old = cache.read_text(encoding="utf-8")
@@ -299,6 +316,14 @@ def build(cfg: Config, name: str):
     _progress(name, "读取说明文档和提交历史")
     dossier = _update(cfg, name, dossier, r.overview(cfg, p["path"]), "项目目录、说明文档和提交历史")
     write(name, dossier)
+    doc_path, doc = _determined(cfg, p)
+    if doc.strip():
+        parts = _chunks(doc)
+        for i, ch in enumerate(parts, 1):
+            _progress(name, f"通读 determined.md，第 {i}/{len(parts)} 段")
+            dossier = _update(cfg, name, dossier, ch, f"用户写的 determined.md 第 {i}/{len(parts)} 段（{doc_path}）")
+            write(name, dossier)
+        _save_exps(name, doc, "determined")
     exps = r.read_whole(cfg, p["path"] + ("" if localrepo.is_local(p["server"]) else "/exps.md"))
     chunks = _chunks(exps)
     for i, ch in enumerate(chunks, 1):
@@ -326,22 +351,32 @@ def sync(cfg: Config, name: str) -> str:
     log = log_and_stat.split("## 改动文件统计", 1)[0].replace("## 新提交", "").strip()
     exps = r.read_whole(cfg, p["path"] + ("" if localrepo.is_local(p["server"]) else "/exps.md"))
     exps_diff = _exps_diff(name, exps)
+    doc_path, doc = _determined(cfg, p)
+    if doc and not _exps_cache(name, "determined").exists():
+        doc_diff = doc  # 第一次关联上 determined.md：整份读一遍
+    else:
+        doc_diff = _exps_diff(name, doc, "determined") if doc else ""
     dossier = read(name)
-    if log or exps_diff:
-        material = (log_and_stat if log else "") + (f"\n\n## exps.md 的改动\n{exps_diff}" if exps_diff else "")
+    if log or exps_diff or doc_diff:
+        material = ((f"## determined.md 的改动（用户自己写的项目文档，{doc_path}）\n{doc_diff}\n\n" if doc_diff else "")
+                    + (log_and_stat if log else "")
+                    + (f"\n\n## exps.md 的改动\n{exps_diff}" if exps_diff else ""))
         chunks = _chunks(material)
         for i, ch in enumerate(chunks, 1):
             _progress(name, f"整理改动，第 {i}/{len(chunks)} 段")
             dossier = _update(cfg, name, dossier, ch, f"上次同步以来的变化，第 {i}/{len(chunks)} 段")
         write(name, dossier)
     _save_exps(name, exps)
+    if doc:
+        _save_exps(name, doc, "determined")
     since = datetime.strptime(p["synced_ts"], "%Y-%m-%d %H:%M:%S").timestamp() if p["synced_ts"] else 0
     dossier, n = _read_codex(cfg, name, p, dossier, since)
     core.mark_synced(name, commit, started)
-    if not (log or exps_diff or n):
-        return "没有新的提交、exps.md 改动或 Codex 对话，档案不变"
+    if not (log or exps_diff or doc_diff or n):
+        return "没有新的提交、文档改动或 Codex 对话，档案不变"
     commits = len([l for l in log.splitlines() if l.strip()])
-    return f"同步完成：{commits} 个新提交" + ("，exps.md 有改动" if exps_diff else "") + f"，{n} 条新的 Codex 对话"
+    return (f"同步完成：{commits} 个新提交" + ("，exps.md 有改动" if exps_diff else "")
+            + ("，determined.md 有改动" if doc_diff else "") + f"，{n} 条新的 Codex 对话")
 
 
 def consolidate(cfg: Config, name: str, material: str) -> str:

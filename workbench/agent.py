@@ -7,7 +7,7 @@ from datetime import datetime
 
 from checklist import store as checklist
 
-from . import ask, chats, core, feishu, llm, memory, memlearn, qq_export, remote, sessions, sources, survey, websearch
+from . import ask, chats, core, feishu, llm, memory, memlearn, qq_export, remote, sessions, sources, survey, websearch, workspace
 from .config import Config
 
 SYSTEM = """你是用户的个人工作助手，角色是“第二个我”：了解用户的科研项目、工作习惯和状态，帮用户规划每个工作日、记录每次切换，并在用户回到一件事时帮用户快速接上。用户是做科研的，项目大多在远程服务器上，实验常在 tmux 里跑。用户的痛点是一件事做久了会腻、想换，作息不规律。
@@ -20,6 +20,17 @@ SYSTEM = """你是用户的个人工作助手，角色是“第二个我”：�
 
 # 项目档案
 {dossiers}
+
+# 用户的本机工作目录
+下面是用户自己写的目录布局说明（原文）。它为了完整，把无关紧要的也写进去了，各部分并不等权：
+research/ 下的科研项目最重要，每个项目的 determined.md 是用户对这个项目的核心认识（故事、方法、实验、进展），文末写着代码所在的服务器和路径；
+others/ideas/ 是还在尝试的想法；invisible/ 下是科研之外的内容（自我提升、社交媒体、学习笔记、工具），优先级低，被问到或和当前事情有关时再看。
+这些文档是用户写给自己看的，只读，不要改。要了解某个科研项目，先读它的 determined.md，再看项目档案和服务器上的 exps.md。
+
+{layout}
+
+research/ 当前的项目（来自各项目 determined.md）：
+{research}
 
 # 我的记忆
 下面是我现在掌握的。缺口列在那儿，合适的时候就补。
@@ -146,7 +157,9 @@ TOOLS = [
     {"name": "add_inbox", "description": "收件箱里记一条。", "parameters": _schema({"text": S}, ["text"])},
     {"name": "close_inbox", "description": "把收件箱里的一条标为已处理。", "parameters": _schema({"item_id": I}, ["item_id"])},
     {"name": "upsert_project", "description": "新建或修改项目。server 是服务器名；本机的项目留空或写 local，此时 path 是本机路径（如 D:/user/...）。status 为 active 或 archived。只传要改的字段。",
-     "parameters": _schema({"name": S, "server": S, "path": S, "status": S}, ["name"])},
+     "parameters": _schema({"name": S, "server": S, "path": S, "status": S,
+                            "docs": {**S, "description": "对应的 determined.md 路径；同名的 research 项目会自动关联，名字不同时才需要填"}},
+                           ["name"])},
     {"name": "get_dossier", "description": "读取项目档案全文和同步状态。", "parameters": _schema({"name": S}, ["name"])},
     {"name": "write_dossier", "description": "覆盖写入项目档案（完整 markdown，保持原有各节）。旧版本会自动备份。",
      "parameters": _schema({"name": S, "content": S}, ["name", "content"])},
@@ -452,7 +465,9 @@ class Agent:
             core.add_message("user", text)
             servers = "，".join(f"{s.name}（ssh {s.host}，项目目录 {' '.join(s.roots)}）" for s in self.cfg.servers)
             system = (SYSTEM.format(profile=core.read_profile(), state=_brief_state(), dossiers=_dossiers(),
-                                    memory=_memory_overview(self.cfg))
+                                    memory=_memory_overview(self.cfg),
+                                    layout=workspace.layout_text(self.cfg) or "（布局说明没读到）",
+                                    research=workspace.brief(self.cfg, {p["name"] for p in core.list_projects()}))
                       + f"\n\n# 服务器\n{servers}")
             calls: list[dict] = []
 

@@ -85,3 +85,9 @@ lark = ""
 
 # 服务器勘察（survey_server）按各 [[servers]] 的 roots 采集。多挂载点时全部列出。
 # 记忆总览、项目档案和服务器档案都在 data/ 下，自动生成，不用手改。
+
+# 本机工作目录：root 下 research/ 每个子文件夹是一个科研项目（核心文档 determined.md），
+# layout 是用户写的目录布局说明。都留空时用默认位置
+[workspace]
+root = ""
+layout = ""

@@ -74,7 +74,7 @@ def init():
     with db() as con:
         con.executescript(SCHEMA)
         cols = {r["name"] for r in con.execute("PRAGMA table_info(projects)")}
-        for col in ("synced_commit", "synced_ts"):
+        for col in ("synced_commit", "synced_ts", "docs"):
             if col not in cols:
                 con.execute(f"ALTER TABLE projects ADD COLUMN {col} TEXT DEFAULT ''")
     if not PROFILE.exists():
@@ -108,12 +108,12 @@ def get_project(name_or_id) -> dict:
 
 
 def upsert_project(name: str, server: str | None = None, path: str | None = None,
-                   status: str | None = None) -> dict:
+                   status: str | None = None, docs: str | None = None) -> dict:
     with db() as con:
         r = con.execute("SELECT id FROM projects WHERE name=?", (name,)).fetchone()
         if not r:
             con.execute("INSERT INTO projects(name, created_at) VALUES(?, ?)", (name, now()))
-        for col, val in (("server", server), ("path", path), ("status", status)):
+        for col, val in (("server", server), ("path", path), ("status", status), ("docs", docs)):
             if val is not None:
                 con.execute(f"UPDATE projects SET {col}=? WHERE name=?", (val, name))
     return get_project(name)

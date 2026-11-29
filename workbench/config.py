@@ -39,6 +39,7 @@ class Config:
     codex: bool = True
     chats: dict = field(default_factory=dict)    # {"wechat": {...}, "qq": {...}}
     feishu: dict = field(default_factory=dict)   # {"lark": 路径}
+    workspace: dict = field(default_factory=dict)  # {"root": 工作目录, "layout": 布局说明}
 
     def model(self, name: str | None) -> ModelCfg:
         name = name or self.default_model
@@ -75,4 +76,5 @@ def load() -> Config:
         codex=app.get("codex", True),
         chats=raw.get("chats", {}),
         feishu=raw.get("feishu", {}),
+        workspace=raw.get("workspace", {}),
     )
