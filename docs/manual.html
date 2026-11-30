@@ -159,8 +159,8 @@ th { color: var(--muted); font-weight: 500; font-size: 13px; }
   <li>读微信、QQ 导出的聊天记录，查飞书日程，联网搜索。</li>
 </ul>
 <p>回复边生成边显示，运行中发送按钮会变成“停止”，点一下就中断这一轮。一段对话是一个持续的会话，上下文的压缩由 Claude Code、Codex 或 Antigravity 自己处理；点“新对话”会换新会话，之前的记录照样保留。中途换模型也没关系，另一个引擎没见过的几轮会自动补给它。</p>
-<p>选 Gemini 模型时，请求由 Antigravity 发出，所以 Antigravity 要开着。这条路上模型不能调用 AnotherMe 的工具，也只能对话，不能读写文件或跑命令；点“停止”只是这里不再等它，Antigravity 里那一轮仍会跑完。</p>
-<p>助手现在用 Claude Code 或 Codex 执行，它们自带的读写文件、跑命令等工具都是开放的。助手的规则仍要求服务器上只读操作，但这是提示词里的约定，不是技术上的限制。凭据和密钥文件（SSH 私钥、<code>.env</code>、<code>config.toml</code>、微信密钥等）不会通过助手自己的工具读出来，但自带的读文件工具没有这道限制，需要时请留意。</p>
+<p>选 Gemini 模型时，请求由 Antigravity 发出，所以 Antigravity 要开着。配置好 Antigravity 的 MCP 并选过“始终允许”后，它也能调用 AnotherMe 的工具，用的是 Antigravity 自带的读写文件、跑命令等工具；点“停止”只是这里不再等它，Antigravity 里那一轮仍会跑完。具体配置见 README。</p>
+<p>助手现在用 Claude Code、Codex 或 Antigravity 执行，它们自带的读写文件、跑命令等工具都是开放的。助手的规则仍要求服务器上只读操作，但这是提示词里的约定，不是技术上的限制。凭据和密钥文件（SSH 私钥、<code>.env</code>、<code>config.toml</code>、微信密钥等）不会通过助手自己的工具读出来，但引擎自带的读文件工具没有这道限制，需要时请留意。</p>
 
 <h2 id="sources">信息来源</h2>
 <h3>本机文件</h3>

@@ -14,7 +14,7 @@
 - 收工时统计每件事的实际用时、切换次数和原因，写复盘和明天计划的草稿。
 - 对话由 Claude Code、Codex CLI 和 Antigravity 执行：选 Claude 模型时走 Claude Code（Agent SDK），选 GPT 模型时走 Codex，选 Gemini 模型时走 Antigravity 自带的 agentapi。前两者的读写文件、跑命令等工具全部开放，AnotherMe 自己的工具通过本程序的 `/mcp` 端点提供，两边共用一套工具和一份状态。可以配置中转地址；启动时会从中转拉取它支持的模型列表，补进下拉，也可以点“刷新模型”手动更新。
 - 一段对话对应一个引擎会话（Claude Code 会话、Codex 会话或 Antigravity 会话），压缩和缓存由它们负责；点“新对话”就换新会话。回复边生成边显示，运行中可以点“停止”。切换模型后，另一个引擎没见过的那几轮会自动补给它。本机仍保留一份文字记录，用于搜索和整理记忆。
-- Gemini 只能通过 Antigravity 发请求：micuapi 这类中转会拒绝非 Antigravity 客户端的调用，所以用 Gemini 时 Antigravity 要开着。这条路上模型拿不到 AnotherMe 的工具，也不能用 Claude Code、Codex 那些内置工具，只能对话；停止只是前端不再等，Antigravity 里那一轮还会跑完。
+- Gemini 只能通过 Antigravity 发请求：micuapi 这类中转会拒绝非 Antigravity 客户端的调用，所以用 Gemini 时 Antigravity 要开着。AnotherMe 的工具通过 Antigravity 的 MCP 配置提供：在 `~/.gemini/config/mcp_config.json` 里写 `{"mcpServers": {"anotherme": {"url": "http://127.0.0.1:<端口>/mcp"}}}`（不要带 `type`），重启 Antigravity，并在它第一次询问 MCP 调用时选“始终允许”，否则调用会一直停在等待批准。模型用的是 Antigravity 自带的读写文件、跑命令等工具，不是 Claude Code 或 Codex 的；停止只是前端不再等，Antigravity 里那一轮还会跑完。
 
 ## 信息来源
 

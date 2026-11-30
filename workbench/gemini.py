@@ -137,6 +137,15 @@ def _step_info(typ: int, payload: bytes, meta: bytes) -> dict | None:
                 pass
         if out["name"] in ("update_focus", "update_steps", "manage_task", "schedule"):
             return None  # 过程性动作，不当作工具报给用户
+        # 它调工具前会先读自己的工具描述，当内部动作略过
+        if out["name"] == "read_file" and ".gemini" in str(out["args"].get("Path", "")) and "mcp" in str(out["args"].get("Path", "")):
+            return None
+        # Antigravity 对所有 MCP 工具都走 call_mcp_tool，换成真正的工具名，参数也展开一层
+        if out["name"] == "call_mcp_tool":
+            a = out["args"]
+            out["name"] = a.get("ToolName") or "mcp"
+            if isinstance(a.get("Arguments"), dict):
+                out["args"] = a["Arguments"]
         return out
     return None
 
