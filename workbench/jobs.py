@@ -119,7 +119,9 @@ def group(cfg: Config, server: str, raw: dict) -> dict:
             if not p:
                 return cur
             parent = procs.get(p["ppid"])
-            if not parent or parent["comm"] in SHELLS | AGENTS or parent["comm"] not in procs:
+            # 父进程是 shell 或 agent（或者不是用户自己的进程）时，当前进程就是任务的顶层。
+            # 多卡训练的各个 worker 共享同一个启动器父进程，会一起归到它下面
+            if not parent or parent["comm"] in SHELLS | AGENTS:
                 return cur
             cur = parent["pid"]
         return cur
@@ -176,6 +178,12 @@ def group(cfg: Config, server: str, raw: dict) -> dict:
                 hint = tails.get(pane, "")[:500] if pane else ""
             new[key] = {"cwd": head["cwd"], "cmd": cmd, "hint": hint}
             d[key] = {"color": color}  # 立刻占住这个颜色，下一个新任务才会取别的
+        if key in tasks:  # 命令完全相同的另一棵进程树（比如同一脚本起了多份），合在一起
+            t0 = tasks[key]
+            t0["pids"] |= {m["pid"] for m in members}
+            t0["cpu"] += sum(m["pcpu"] for m in members)
+            t0["elapsed"] = max(t0["elapsed"], max(m["etimes"] for m in members))
+            continue
         tasks[key] = {"key": key, "server": server, "name": name, "color": color,
                       "cwd": head["cwd"], "cmd": cmd[:300], "pids": {m["pid"] for m in members},
                       "cpu": sum(m["pcpu"] for m in members),
@@ -200,7 +208,7 @@ def group(cfg: Config, server: str, raw: dict) -> dict:
         gi = idx_of.get(a["gpu"])
         if gi is None:
             continue
-        owner = pid2task.get(root_of(a["pid"]))
+        owner = pid2task.get(a["pid"]) or pid2task.get(root_of(a["pid"]))
         share_sm = sm.get(a["pid"])
         if owner:
             t = tasks[owner]
