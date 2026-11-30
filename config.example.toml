@@ -91,3 +91,13 @@ lark = ""
 [workspace]
 root = ""
 layout = ""
+
+# 给桌面端 Claude Code 会话发话（ask_project_session）时用的命令行配置。
+# 桌面端的凭据是运行时注入的，独立运行的 claude 拿不到，要在这里给一个能给 Claude Code 用的 token。
+# model 留空时沿用会话自己的模型；timeout 是一轮最长等多少秒
+[claude_code]
+base_url = ""
+token = ""
+model = ""
+cli = ""
+timeout = 900

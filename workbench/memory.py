@@ -60,6 +60,7 @@ RULES = """你在维护一个科研项目的档案。档案是“第二个我”
 - 全文控制在 4000 字以内。超了就压缩较旧、较次要的内容，先压缩“历史”。
 - 材料以 git diff 形式给出时，“+”开头的行是新增，“-”开头的行是删除。
 - 材料是 determined.md 时：这是用户自己写、自己读的项目核心文档（故事骨架、方法、实验、想法），研究问题、方法、故事以它为准；和 exps.md 或 Codex 对话冲突时，以 determined.md 为用户的当前认识，把冲突写进“待确认”。出处写成（determined.md「节名」）。
+- 材料是项目主会话（用户在桌面端 pin 的 Claude Code 会话）时：这是用户推进这个项目的主要场所，用户的话是决定、要求和判断，会话的话是进展汇报和结论。进展、正在跑的实验、卡点、下一步优先以它的最新内容为准。出处写成（主会话 2026-11-28）。
 - 材料是用户与 Codex（在服务器上帮用户写代码、跑实验的编程助手）的对话时：用户的话反映意图、要求和决定，是决策记录和下一步的重要来源；Codex 的话是它的汇报，可能有误，数字优先以 exps.md 为准。出处写成（Codex 对话 2026-10-16）。Codex 的执行细节（改了哪个文件、修了什么小 bug）一般不用记，除非影响结论或后续工作。
 - 修改一节时，没受新材料影响的条目保留原文，不要换说法、调格式。
 - 输出格式：只输出需要修改的节，每节以“## 节名”开头，后面是该节修改后的完整内容。没有变化的节不要输出，程序会原样保留。节名必须是档案里已有的。没有任何需要修改的内容时，只输出“无变化”。不要任何解释。"""
@@ -259,6 +260,27 @@ def _read_codex(cfg: Config, name: str, p: dict, dossier: str, since: float) -> 
     return dossier, len(rows)
 
 
+def _read_pinned(cfg: Config, name: str, p: dict, dossier: str, since: str) -> tuple[str, int]:
+    """把用户在桌面端 pin 的这个项目主会话里、上次同步以来的对话读进档案。"""
+    from . import ccsessions
+    sess = [s for s in ccsessions.pinned(cfg) if ccsessions.project_of(cfg, s, [p]) == p["name"]]
+    rows = []
+    for s in sess:
+        rows += [t for t in ccsessions.turns(cfg, s, include_prior=not since) if t["ts"] >= since]
+    if not rows:
+        return dossier, 0
+    rows.sort(key=lambda t: t["ts"])
+    text = "".join("\n\n[" + t["ts"] + " " + ("用户" if t["role"] == "user" else "会话") + "] " + t["text"]
+                   for t in rows).strip()
+    chunks = _chunks(text, CODEX_CHUNK, r"\n\n(?=\[\d{4}-\d\d-\d\d \d\d:\d\d (?:用户|会话)\])")
+    for i, ch in enumerate(chunks, 1):
+        _progress(name, f"通读主会话，第 {i}/{len(chunks)} 段")
+        dossier = _update(cfg, name, dossier, ch,
+                          f"用户在桌面端 pin 的项目主会话（用户和 Claude Code 的对话），第 {i}/{len(chunks)} 段，按时间顺序")
+        write(name, dossier)
+    return dossier, len(rows)
+
+
 def _exps_cache(name: str, kind: str = ""):
     return _dir() / ".exps" / f"{_safe(name)}{'.' + kind if kind else ''}.md"
 
@@ -354,8 +376,9 @@ def build(cfg: Config, name: str):
         write(name, dossier)
     _save_exps(name, exps)
     dossier, n = _read_codex(cfg, name, p, dossier, 0)
+    dossier, m = _read_pinned(cfg, name, p, dossier, "")
     core.mark_synced(name, commit, started)
-    return f"建档完成，读了说明文档、提交历史、{len(chunks)} 段 exps.md 和 {n} 条 Codex 对话"
+    return f"建档完成，读了说明文档、提交历史、{len(chunks)} 段 exps.md、{n} 条 Codex 对话和 {m} 条主会话发言"
 
 
 def sync(cfg: Config, name: str) -> str:
@@ -393,12 +416,13 @@ def sync(cfg: Config, name: str) -> str:
         _save_exps(name, doc, "determined")
     since = datetime.strptime(p["synced_ts"], "%Y-%m-%d %H:%M:%S").timestamp() if p["synced_ts"] else 0
     dossier, n = _read_codex(cfg, name, p, dossier, since)
+    dossier, m = _read_pinned(cfg, name, p, dossier, (p["synced_ts"] or "")[:16])
     core.mark_synced(name, commit, started)
-    if not (log or exps_diff or doc_diff or n):
+    if not (log or exps_diff or doc_diff or n or m):
         return "没有新的提交、文档改动或 Codex 对话，档案不变"
     commits = len([l for l in log.splitlines() if l.strip()])
     return (f"同步完成：{commits} 个新提交" + ("，exps.md 有改动" if exps_diff else "")
-            + ("，determined.md 有改动" if doc_diff else "") + f"，{n} 条新的 Codex 对话")
+            + ("，determined.md 有改动" if doc_diff else "") + f"，{n} 条新的 Codex 对话，{m} 条主会话新发言")
 
 
 def consolidate(cfg: Config, name: str, material: str) -> str:

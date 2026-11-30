@@ -40,6 +40,7 @@ class Config:
     chats: dict = field(default_factory=dict)    # {"wechat": {...}, "qq": {...}}
     feishu: dict = field(default_factory=dict)   # {"lark": 路径}
     workspace: dict = field(default_factory=dict)  # {"root": 工作目录, "layout": 布局说明}
+    claude_code: dict = field(default_factory=dict)  # 给桌面端会话发话时用的 CLI 配置
 
     def model(self, name: str | None) -> ModelCfg:
         name = name or self.default_model
@@ -77,4 +78,5 @@ def load() -> Config:
         chats=raw.get("chats", {}),
         feishu=raw.get("feishu", {}),
         workspace=raw.get("workspace", {}),
+        claude_code=raw.get("claude_code", {}),
     )

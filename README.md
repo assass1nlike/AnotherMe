@@ -32,6 +32,14 @@
 
 `determined.md` 是用户自己写的项目核心文档，项目档案建档和同步时会一并读进去，研究问题、方法、故事以它为准，和 `exps.md` 或 Codex 对话冲突时写进“待确认”。同名的 research 项目自动关联；名字不同或一个仓库对应几条研究线时，在项目的 `docs` 字段里写路径，多份用分号隔开。
 
+## 项目主会话
+
+用户推进每个项目的主要场所，是他在桌面端 Claude Code 里 pin 的会话，助手把它们当作了解项目进度的第一来源。`workbench/ccsessions.py` 直接读桌面端存在本机的会话元数据（标题、是否 pin、工作目录、对应的 CLI 会话 id、最近一轮的状态摘要），按工作目录对应到项目；对话记录本机会话在 `~/.claude/projects` 下，SSH 会话从服务器上读。
+
+- 每轮对话的提示词里带着每个 pin 会话的最后活动时间和状态摘要。
+- `read_project_session` 读某个会话的对话；项目档案建档和同步时，也会把主会话的新内容读进去，进展、卡点、下一步优先以它为准。
+- `ask_project_session` 给会话发话：用 `claude -p --resume <CLI 会话 id>` 在原会话上接着跑一轮，回复留在原会话的记录里。会话三分钟内有活动（用户可能正开着）时拒绝发送；没跑起来时（鉴权、额度、网络）自动把这一轮从记录里撤掉。本机会话需要在 `[claude_code]` 里给一个能给 Claude Code 用的 token，桌面端的凭据是运行时注入的，独立运行的 `claude` 拿不到。
+
 ## 服务器档案
 
 每台服务器一份档案（`data/servers/<服务器>.md`），回答“这台机器上有什么、哪些还在动、哪些可以清理”，和项目档案互补：项目档案回答“这个项目做到哪了”。
@@ -99,7 +107,7 @@ copy config.example.toml config.toml
 
 - `workbench/core.py`：数据和业务逻辑，存储在 `data/workbench.db`（SQLite），档案在 `data/profile.md`。
 - `workbench/agent.py`：助手的提示词和工具。
-- `workbench/survey.py`：服务器勘察和服务器档案（`data/servers/`）。`workspace.py` 读本机目录布局和 research 索引。`localrepo.py` 让本机项目也能建档。`jobs.py` 从 GPU 和进程数据认出正在跑的任务，给它们起名、配色、按任务切分 GPU 用量。
+- `workbench/survey.py`：服务器勘察和服务器档案（`data/servers/`）。`workspace.py` 读本机目录布局和 research 索引。`ccsessions.py` 读写桌面端的项目主会话。`localrepo.py` 让本机项目也能建档。`jobs.py` 从 GPU 和进程数据认出正在跑的任务，给它们起名、配色、按任务切分 GPU 用量。
 - `workbench/ask.py`：提问队列和回答的归档。`memlearn.py` 从对话里提炼个人档案的更新。
 - `workbench/memory.py`：项目档案的建立、同步和沉淀。
 - `workbench/llm.py`：对两种模型接口的封装。
