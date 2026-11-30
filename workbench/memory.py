@@ -75,6 +75,28 @@ _locks: dict[str, threading.Lock] = {}
 jobs: dict[str, dict] = {}  # 项目名 -> {"state": running|done|error, "kind", "msg", "ts"}
 
 
+def rename(old: str, new: str):
+    """项目改名：档案、历史和缓存一起改名。"""
+    import shutil
+    core.rename_project(old, new)
+    moves = [(path(old), path(new)), (_dir() / ".history" / _safe(old), _dir() / ".history" / _safe(new))]
+    for kind in ("", "determined"):
+        moves.append((_exps_cache(old, kind), _exps_cache(new, kind)))
+    for a, b in moves:
+        if a.exists() and not b.exists():
+            shutil.move(str(a), str(b))
+    text = read(new)
+    write(new, re.sub(r"^# .*$", f"# {new}", text, count=1, flags=re.M))
+
+
+def remove(name: str):
+    """删掉项目和它的档案、缓存；档案的历史版本留在 .history 里。"""
+    core.delete_project(name)
+    for f in (path(name), _exps_cache(name), _exps_cache(name, "determined")):
+        if f.exists():
+            f.unlink()
+
+
 def section_present(text: str, title: str) -> bool:
     """这一节有没有实际内容（去掉 HTML 注释和空行后）。"""
     body = re.sub(r"<!--.*?-->", "", section_text(text, title))

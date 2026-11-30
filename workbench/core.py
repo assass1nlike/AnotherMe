@@ -95,7 +95,8 @@ def write_profile(content: str):
 
 def list_projects(include_archived=False) -> list[dict]:
     with db() as con:
-        q = "SELECT * FROM projects" + ("" if include_archived else " WHERE status='active'") + " ORDER BY id"
+        # idea 是还在尝试的想法，和在做的项目一样要跟进；只有 archived 不列
+        q = "SELECT * FROM projects" + ("" if include_archived else " WHERE status!='archived'") + " ORDER BY id"
         return [dict(r) for r in con.execute(q)]
 
 
@@ -117,6 +118,19 @@ def upsert_project(name: str, server: str | None = None, path: str | None = None
             if val is not None:
                 con.execute(f"UPDATE projects SET {col}=? WHERE name=?", (val, name))
     return get_project(name)
+
+
+def rename_project(old: str, new: str):
+    with db() as con:
+        con.execute("UPDATE projects SET name=? WHERE name=?", (new, old))
+
+
+def delete_project(name: str):
+    with db() as con:
+        r = con.execute("SELECT id FROM projects WHERE name=?", (name,)).fetchone()
+        if r:
+            con.execute("UPDATE tasks SET project_id=NULL WHERE project_id=?", (r["id"],))
+            con.execute("DELETE FROM projects WHERE id=?", (r["id"],))
 
 
 def mark_synced(name: str, commit: str, ts: str | None = None):
