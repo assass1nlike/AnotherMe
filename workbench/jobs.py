@@ -243,4 +243,6 @@ def group(cfg: Config, server: str, raw: dict) -> dict:
     for t in ordered:
         t.pop("pids", None)
         t["gpu"] = sorted(t["gpu"])
-    return {"gpus": gpu_view, "tasks": ordered}
+    owners = {a["pid"]: (pid2task.get(a["pid"]) or pid2task.get(root_of(a["pid"]))) for a in apps}
+    return {"gpus": gpu_view, "tasks": ordered,
+            "pid_task": {pid: {"name": tasks[k]["name"], "color": tasks[k]["color"]} for pid, k in owners.items() if k}}

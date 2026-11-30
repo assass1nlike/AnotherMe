@@ -366,27 +366,55 @@ async function renderServers(fresh = false) {
     }).join("");
     const short = (p) => p.split("/").filter(Boolean).slice(-2).join("/");
     return `<div class="server"><div class="name">${esc(s.server)}<small>${busyN ? `${busyN}/${gpusData.length} 张卡在用` : `全部 ${gpusData.length} 张空闲`}</small></div>
-      <div class="gpus" data-server="${esc(s.server)}" title="点击查看 nvitop">${gpus}</div>
-      <div class="legend">底色是显存，中间细条是利用率 · <button class="link nvitop-open" data-server="${esc(s.server)}">nvitop</button></div></div>`;
+      <div class="gpus" data-server="${esc(s.server)}" title="点击查看每张卡上的进程">${gpus}</div>
+      <div class="legend">底色是显存，中间细条是利用率 · <button class="link nvitop-open" data-server="${esc(s.server)}">明细</button></div></div>`;
   }).join("");
   box.querySelectorAll("[data-server]").forEach((el) => (el.onclick = () => openNvitop(el.dataset.server)));
 }
 
 let gpuServer = null;
+const gb = (mib) => (mib >= 1024 ? `${(mib / 1024).toFixed(1)}G` : `${mib}M`);
+function shortCmd(c) {
+  // 去掉解释器路径，只留脚本和前几个参数
+  const parts = c.split(/\s+/).filter(Boolean);
+  const i = parts.findIndex((x) => /\.(py|sh)$/.test(x) || x === "-m");
+  const keep = i >= 0 ? parts.slice(i === parts.indexOf("-m") ? i + 1 : i) : parts;
+  return keep.map((x) => (x.includes("/") ? x.split("/").filter(Boolean).slice(-2).join("/") : x)).join(" ").slice(0, 90);
+}
+
+function renderGpus(r) {
+  const rows = r.gpus.map((g) => {
+    const memPct = Math.round((g.mem / g.total) * 100);
+    const idle = !g.procs.length;
+    const head = `<tr class="g${idle ? " idle" : ""}"><td class="gi">GPU ${g.index}</td>
+      <td><span class="bar"><span style="width:${g.util}%"></span></span>${g.util}%</td>
+      <td><span class="bar mem"><span style="width:${memPct}%"></span></span>${gb(g.mem)} / ${gb(g.total)}</td>
+      <td class="faint">${g.temp != null ? `${g.temp}°C` : ""}</td>
+      <td class="faint" colspan="2">${idle ? "空闲" : g.name}</td></tr>`;
+    const procs = g.procs.map((p) => `<tr class="p">
+      <td></td>
+      <td>${p.sm != null ? `SM ${p.sm}%` : ""}</td>
+      <td>${gb(p.mem)}</td>
+      <td class="faint">${p.etimes ? durSec(p.etimes) : ""}</td>
+      <td>${p.color ? `<span class="sw" style="background:${p.color}"></span>${esc(p.task)}` : `<span class="faint">${esc(p.user)}</span>`}</td>
+      <td class="cmd" title="${esc(p.cmd)}">${esc(shortCmd(p.cmd))}</td></tr>`).join("");
+    return head + procs;
+  }).join("");
+  return `<table class="gputab">${rows}</table>`;
+}
+
 async function openNvitop(server) {
   gpuServer = server;
-  $("gpuTitle").textContent = `${server} · nvitop`;
+  $("gpuTitle").textContent = `${server} · GPU`;
   $("gpuMeta").textContent = "读取中";
   if (!$("gpuDlg").open) $("gpuDlg").showModal();
   try {
-    // 按对话框宽度估算列数，让 nvitop 的表格不折行
-    const cols = Math.max(120, Math.min(220, Math.floor(($("gpuView").clientWidth || 1100) / 7.2)));
-    const r = await api(`/api/nvitop/${encodeURIComponent(server)}?cols=${cols}`);
+    const r = await api(`/api/gpus/${encodeURIComponent(server)}`);
     if (gpuServer !== server) return;
-    $("gpuView").textContent = r.text;
-    $("gpuMeta").textContent = `${r.ts} 的快照`;
+    $("gpuView").innerHTML = renderGpus(r);
+    $("gpuMeta").textContent = `${r.ts} 的快照 · 彩色是你的任务，灰字是别人的进程`;
   } catch (e) {
-    $("gpuView").textContent = "";
+    $("gpuView").innerHTML = "";
     $("gpuMeta").textContent = `读不到：${e.message}`;
   }
 }

@@ -275,12 +275,61 @@ def tmux_send(cfg: Config, server: str, session: str, text: str, enter: bool = T
     return f"已发送到 {server}:{session}" + ("，会话有新的输出" if changed else "，会话暂时没有新输出") + f"：\n\n{after}"
 
 
-NVITOP = r"""
-NV=$(command -v nvitop 2>/dev/null || ls ~/.local/bin/nvitop /data*/zangyihe/miniconda3/bin/nvitop 2>/dev/null | head -n 1)
-if [ -n "$NV" ]; then COLUMNS=__COLS__ LINES=200 "$NV" --once 2>&1; else echo "（这台机器没装 nvitop，下面是 nvidia-smi）"; nvidia-smi 2>&1; fi
+GPU_DETAIL = r"""
+echo '## gpu'
+nvidia-smi --query-gpu=index,uuid,name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits 2>/dev/null
+echo '## apps'
+nvidia-smi --query-compute-apps=pid,gpu_uuid,used_memory --format=csv,noheader,nounits 2>/dev/null
+echo '## sm'
+nvidia-smi pmon -c 1 -s u 2>/dev/null
+echo '## ps'
+P=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null | tr -d ' ' | paste -sd, -)
+[ -n "$P" ] && ps -o pid=,user=,etimes=,args= -p "$P" 2>/dev/null | cut -c1-400
 """
 
 
-def nvitop(cfg: Config, server: str, cols: int = 160) -> str:
-    """nvitop 的一次性快照（没装就退回 nvidia-smi），原样返回文本。"""
-    return run(cfg, server, NVITOP.replace("__COLS__", str(int(cols))), timeout=60)
+def gpu_detail(cfg: Config, server: str) -> dict:
+    """每张卡的利用率、显存、温度，以及卡上每个进程的用户、显存、SM 占用、运行时长和命令。"""
+    out = run(cfg, server, GPU_DETAIL, timeout=60)
+    gpus, apps, sm, procs, part = [], [], {}, {}, ""
+    for line in out.splitlines():
+        if line.startswith("## "):
+            part = line[3:].strip()
+            continue
+        s = line.strip()
+        if not s:
+            continue
+        if part == "gpu":
+            f = [x.strip() for x in s.split(",")]
+            if len(f) == 7:
+                gpus.append({"index": int(f[0]), "uuid": f[1], "name": f[2].replace("NVIDIA ", "").replace("GeForce ", ""),
+                             "util": int(f[3]) if f[3].isdigit() else 0, "mem": int(f[4]), "total": int(f[5]),
+                             "temp": int(f[6]) if f[6].isdigit() else None, "procs": []})
+        elif part == "apps":
+            f = [x.strip() for x in s.split(",")]
+            if len(f) == 3 and f[0].isdigit():
+                apps.append((int(f[0]), f[1], int(f[2]) if f[2].isdigit() else 0))
+        elif part == "sm":
+            f = s.split()
+            if len(f) >= 4 and f[0].isdigit() and f[1].isdigit():
+                try:
+                    sm[int(f[1])] = int(f[3])
+                except ValueError:
+                    pass
+        elif part == "ps":
+            f = s.split(None, 3)
+            if len(f) >= 3 and f[0].isdigit():
+                procs[int(f[0])] = {"user": f[1], "etimes": int(f[2]) if f[2].isdigit() else 0,
+                                    "cmd": f[3] if len(f) > 3 else ""}
+    by_uuid = {g["uuid"]: g for g in gpus}
+    for pid, uuid, mem in apps:
+        g = by_uuid.get(uuid)
+        if not g:
+            continue
+        info = procs.get(pid, {})
+        g["procs"].append({"pid": pid, "mem": mem, "sm": sm.get(pid), "user": info.get("user", "?"),
+                           "etimes": info.get("etimes", 0), "cmd": info.get("cmd", "")})
+    for g in gpus:
+        g.pop("uuid", None)
+        g["procs"].sort(key=lambda x: -x["mem"])
+    return {"gpus": gpus}

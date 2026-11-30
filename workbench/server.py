@@ -264,17 +264,25 @@ def _collect_jobs(s):
         got = jobs.group(cfg, s.name, raw)
         st["task_gpus"] = got["gpus"]
         st["tasks"] = got["tasks"]
+        st["pid_task"] = got.get("pid_task", {})
     except Exception as e:
         st["task_error"] = str(e)[:200]
     return st
 
 
-@app.get("/api/nvitop/{name}")
-def nvitop(name: str, cols: int = 160):
+@app.get("/api/gpus/{name}")
+def gpu_detail(name: str):
     try:
-        return {"server": name, "text": remote.nvitop(cfg, name, cols), "ts": time.strftime("%H:%M:%S")}
+        d = remote.gpu_detail(cfg, name)
     except remote.RemoteError as e:
         raise core.Error(str(e))
+    hit = _job_cache.get(name)  # 进程属于用户的哪个任务：用最近一次采集的结果
+    owners = (hit[1].get("pid_task") or {}) if hit else {}
+    for g in d["gpus"]:
+        for pr in g["procs"]:
+            t = owners.get(pr["pid"]) or owners.get(str(pr["pid"]))
+            pr["task"], pr["color"] = (t["name"], t["color"]) if t else ("", "")
+    return {"server": name, "ts": time.strftime("%H:%M:%S"), **d}
 
 
 @app.get("/api/servers")

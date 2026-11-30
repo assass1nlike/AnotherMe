@@ -242,10 +242,21 @@ dialog label { display: flex; flex-direction: column; gap: 5px; font-size: 13px;
 }
 .msg:hover .rewind, .msg .rewind:focus-visible { opacity: 1; }
 
-/* nvitop 快照 */
-dialog.gpu-dlg { width: min(1280px, 96vw); }
-.nvitop { flex: 1; overflow: auto; margin: 0; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line);
-  border-radius: var(--radius); font-family: "Cascadia Mono", "Consolas", "Sarasa Mono SC", monospace; font-size: 12px;
-  line-height: 1.25; white-space: pre; color: var(--text); min-height: 40vh; }
+/* GPU 明细 */
+dialog.gpu-dlg { width: min(1100px, 96vw); }
+.gpuview { overflow: auto; }
+.gputab { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.gputab td { padding: 4px 10px 4px 0; white-space: nowrap; vertical-align: middle; }
+.gputab tr.g td { padding-top: 10px; border-top: 1px solid var(--line); }
+.gputab tr.g:first-child td { border-top: 0; padding-top: 2px; }
+.gputab tr.g.idle td { color: var(--faint); }
+.gputab .gi { font-weight: 600; width: 60px; }
+.gputab tr.p td { font-size: 12.5px; }
+.gputab .faint { color: var(--faint); }
+.gputab .cmd { color: var(--muted); max-width: 420px; overflow: hidden; text-overflow: ellipsis; }
+.gputab .sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+.gputab .bar { display: inline-block; width: 64px; height: 6px; background: var(--raise); border-radius: 3px; margin-right: 8px; vertical-align: 1px; overflow: hidden; }
+.gputab .bar > span { display: block; height: 100%; background: var(--focus); }
+.gputab .bar.mem > span { background: #7d8aa3; }
 .gpus[data-server] { cursor: pointer; }
 .legend .nvitop-open { font-size: inherit; color: var(--focus); }
