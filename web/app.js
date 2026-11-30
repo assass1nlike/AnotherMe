@@ -50,7 +50,11 @@ async function refresh() {
   renderHeader(); renderThread(); renderNow(); renderPlan(); renderInbox(); renderProjects();
   renderAsks();
   if (!$("model").options.length) {
-    for (const m of S.models) $("model").add(new Option(m.label || m.name, m.name));
+    for (const m of S.models) {
+      // 名称和模型 ID 常常重复，只显示一次
+      const shown = m.model && !m.model.includes(m.name) && !m.name.includes(m.model) ? `${m.name} · ${m.model}` : (m.model || m.name);
+      $("model").add(new Option(shown, m.name));
+    }
     $("model").value = localStorage.getItem("model") || S.default_model;
   }
 }
@@ -205,7 +209,7 @@ async function renderAsks() {
   for (const q of d.items) {
     const li = document.createElement("li");
     const p = document.createElement("p");
-    p.textContent = q.text;
+    p.innerHTML = esc(q.text).replace(/`([^`]+)`/g, "<code>$1</code>");
     const choices = document.createElement("div");
     choices.className = "choices";
     const status = document.createElement("p");
@@ -429,7 +433,7 @@ $("track").addEventListener("mousemove", (e) => {
   tip.innerHTML = el.dataset.tip; tip.hidden = false;
   const box = $("track").parentElement.getBoundingClientRect();
   tip.style.left = Math.min(e.clientX - box.left + 12, box.width - 330) + "px";
-  tip.style.top = "60px";
+  tip.style.top = "38px";
 });
 $("track").addEventListener("mouseleave", () => ($("tip").hidden = true));
 
@@ -678,15 +682,16 @@ $("model").onchange = () => localStorage.setItem("model", $("model").value);
 $("effort").value = localStorage.getItem("effort") || "";
 $("effort").onchange = () => localStorage.setItem("effort", $("effort").value);
 $("refreshModels").onclick = async () => {
-  const b = $("refreshModels"); b.disabled = true; b.textContent = "刷新中";
+  const b = $("refreshModels"); b.disabled = true; b.textContent = "…";
   try {
     const r = await api("/api/models/refresh", {});
     localStorage.removeItem("model");
     $("model").options.length = 0;
     await refresh();
-    b.textContent = `已更新 ${r.count} 个`;
-    setTimeout(() => (b.textContent = "刷新模型"), 2500);
-  } catch (e) { b.textContent = "刷新失败"; setTimeout(() => (b.textContent = "刷新模型"), 2500); }
+    b.title = `已更新，共 ${r.count} 个模型`;
+    b.textContent = "✓";
+    setTimeout(() => (b.textContent = "↻"), 2000);
+  } catch (e) { b.title = "刷新失败"; b.textContent = "✕"; setTimeout(() => (b.textContent = "↻"), 2000); }
   b.disabled = false;
 };
 $("refreshServers").onclick = () => renderServers(true);

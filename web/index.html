@@ -13,17 +13,7 @@
     <p id="daymeta"></p>
   </div>
   <div class="actions">
-    <select id="model" aria-label="模型"></select>
-    <select id="effort" aria-label="思考深度" title="思考深度：越高越慢、越贵，难的问题答得更好">
-      <option value="">effort 默认</option>
-      <option value="low">low</option>
-      <option value="medium">medium</option>
-      <option value="high">high</option>
-      <option value="xhigh">xhigh</option>
-      <option value="max">max</option>
-    </select>
-    <button class="link" id="refreshModels" title="从中转拉取可用模型">刷新模型</button>
-    <button id="startBtn" class="ghost">开工</button>
+    <button id="startBtn" class="primary">开工</button>
     <button id="endBtn" class="ghost">收工</button>
   </div>
 </header>
@@ -49,7 +39,7 @@
           <input name="estimate_min" type="number" min="0" step="15" placeholder="估时（分钟）">
           <label class="check"><input name="plan" type="checkbox" checked>加入今日计划</label>
         </div>
-        <div class="row end"><button type="button" class="ghost" id="cancelTask">取消</button><button>新建</button></div>
+        <div class="row end"><button type="button" class="ghost" id="cancelTask">取消</button><button class="primary">新建</button></div>
       </form>
       <datalist id="projectList"></datalist>
     </section>
@@ -68,10 +58,23 @@
 
   <section class="chat">
     <div class="log" id="log"></div>
-    <div class="ctxbar"><button class="link" id="newChat" title="之后说的话不带之前的对话；之前的记录不删，照样能搜、能回溯">新对话</button></div>
     <form class="composer" id="composer">
       <textarea id="input" rows="2" placeholder="说点什么，比如“换了，A 停在调完 lr，下一步跑 seed 2，有点烦了”"></textarea>
-      <button id="send">发送</button>
+      <div class="bar">
+        <select id="model" aria-label="模型"></select>
+        <button type="button" class="link icon" id="refreshModels" title="从中转刷新可用模型" aria-label="刷新模型列表">↻</button>
+        <select id="effort" aria-label="思考深度" title="思考深度：越高越慢、越贵，难的问题答得更好">
+          <option value="">思考深度 默认</option>
+          <option value="low">low</option>
+          <option value="medium">medium</option>
+          <option value="high">high</option>
+          <option value="xhigh">xhigh</option>
+          <option value="max">max</option>
+        </select>
+        <span class="spacer"></span>
+        <button type="button" class="link" id="newChat" title="之后说的话不带之前的对话；之前的记录不删，照样能搜、能回溯">新对话</button>
+        <button id="send" class="primary">发送</button>
+      </div>
     </form>
   </section>
 
@@ -119,7 +122,7 @@
     <label>原话（可不填）<input name="reason_text"></label>
     <div class="row end">
       <button type="button" class="ghost" id="cancelSwitch">取消</button>
-      <button id="confirmSwitch">切换</button>
+      <button id="confirmSwitch" class="primary">切换</button>
     </div>
   </form>
 </dialog>
