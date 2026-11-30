@@ -575,16 +575,34 @@ function msgEl(m) {
   return el;
 }
 
+function ctxDivider() {
+  const d = document.createElement("div");
+  d.className = "ctxline";
+  d.textContent = "新对话：下面的话不带上面的上下文";
+  return d;
+}
+
 async function loadMessages() {
-  const msgs = await api("/api/messages");
+  const [msgs, ctx] = await Promise.all([api("/api/messages"), api("/api/context").catch(() => ({ after_id: 0 }))]);
   const log = $("log"); log.innerHTML = "";
   if (!msgs.length) {
     log.innerHTML = `<div class="welcome">点“开工”，或者直接说你现在在做什么。切换、想法、收工都可以在这里随口说。</div>`;
     return;
   }
-  msgs.forEach((m) => log.append(msgEl(m)));
+  let drawn = false;
+  msgs.forEach((m) => {
+    if (!drawn && ctx.after_id && m.id > ctx.after_id) { log.append(ctxDivider()); drawn = true; }
+    log.append(msgEl(m));
+  });
+  if (!drawn && ctx.after_id && msgs.length && msgs[msgs.length - 1].id <= ctx.after_id) log.append(ctxDivider());
   log.scrollTop = log.scrollHeight;
 }
+
+$("newChat").onclick = async () => {
+  await api("/api/context/new", {});
+  loadMessages();
+  $("input").focus();
+};
 
 async function send(text) {
   text = text.trim();

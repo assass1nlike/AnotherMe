@@ -238,6 +238,16 @@ def messages():
     return core.messages(limit=80)
 
 
+@app.get("/api/context")
+def context():
+    return {"after_id": core.context_start()}
+
+
+@app.post("/api/context/new")
+def new_context():
+    return {"after_id": core.new_context()}
+
+
 _job_cache: dict[str, tuple[float, dict]] = {}
 _job_lock = threading.Lock()
 JOB_TTL = 15  # 秒。前端会轮询，同一个结果别重复去采集

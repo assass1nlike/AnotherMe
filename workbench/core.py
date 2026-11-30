@@ -431,6 +431,27 @@ def rewind(message_id: int) -> int:
     return n
 
 
+CONTEXT = DATA / "context.json"  # 从哪条消息起算作当前对话（之前的照样保留，只是不再带给模型）
+
+
+def context_start() -> int:
+    try:
+        import json
+        return int(json.loads(CONTEXT.read_text(encoding="utf-8")).get("after_id", 0))
+    except (OSError, ValueError):
+        return 0
+
+
+def new_context() -> int:
+    """开一段新对话：之后发给模型的上下文只从现在起算。返回分界的消息 id。"""
+    import json
+    with db() as con:
+        last = con.execute("SELECT COALESCE(MAX(id), 0) FROM messages").fetchone()[0]
+    DATA.mkdir(parents=True, exist_ok=True)
+    CONTEXT.write_text(json.dumps({"after_id": last, "ts": now()}), encoding="utf-8")
+    return last
+
+
 def messages(since: str | None = None, limit: int = 60) -> list[dict]:
     with db() as con:
         if since:

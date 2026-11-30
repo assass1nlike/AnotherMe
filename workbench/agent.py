@@ -469,6 +469,8 @@ class Agent:
     def _history(self) -> list[dict]:
         d = core.active_day()
         msgs = core.messages(since=d["start_ts"] if d else None, limit=40 if d else 16)
+        cut = core.context_start()  # 用户点过“新对话”：之前的不带
+        msgs = [m for m in msgs if m["id"] > cut]
         out: list[dict] = []
         for m in msgs:
             role = "assistant" if m["role"] == "assistant" else "user"

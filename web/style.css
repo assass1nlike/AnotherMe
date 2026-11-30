@@ -260,3 +260,10 @@ dialog.gpu-dlg { width: min(1100px, 96vw); }
 .gputab .bar.mem > span { background: #7d8aa3; }
 .gpus[data-server] { cursor: pointer; }
 .legend .nvitop-open { font-size: inherit; color: var(--focus); }
+
+/* 新对话 */
+.ctxbar { display: flex; justify-content: flex-end; padding: 6px 32px 0; border-top: 1px solid var(--line); }
+.ctxbar + .composer { border-top: 0; padding-top: 6px; }
+.ctxline { align-self: stretch; text-align: center; color: var(--faint); font-size: 12px; margin: 6px 0;
+  display: flex; align-items: center; gap: 10px; }
+.ctxline::before, .ctxline::after { content: ""; flex: 1; border-top: 1px dashed var(--line); }
