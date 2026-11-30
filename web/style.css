@@ -241,3 +241,11 @@ dialog label { display: flex; flex-direction: column; gap: 5px; font-size: 13px;
   background: var(--panel); border: 1px solid var(--line); color: var(--muted); cursor: pointer;
 }
 .msg:hover .rewind, .msg .rewind:focus-visible { opacity: 1; }
+
+/* nvitop 快照 */
+dialog.gpu-dlg { width: min(1280px, 96vw); }
+.nvitop { flex: 1; overflow: auto; margin: 0; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line);
+  border-radius: var(--radius); font-family: "Cascadia Mono", "Consolas", "Sarasa Mono SC", monospace; font-size: 12px;
+  line-height: 1.25; white-space: pre; color: var(--text); min-height: 40vh; }
+.gpus[data-server] { cursor: pointer; }
+.legend .nvitop-open { font-size: inherit; color: var(--focus); }

@@ -273,3 +273,14 @@ def tmux_send(cfg: Config, server: str, session: str, text: str, enter: bool = T
     after = tmux_tail(cfg, server, session, 12)
     changed = after != before
     return f"已发送到 {server}:{session}" + ("，会话有新的输出" if changed else "，会话暂时没有新输出") + f"：\n\n{after}"
+
+
+NVITOP = r"""
+NV=$(command -v nvitop 2>/dev/null || ls ~/.local/bin/nvitop /data*/zangyihe/miniconda3/bin/nvitop 2>/dev/null | head -n 1)
+if [ -n "$NV" ]; then COLUMNS=__COLS__ LINES=200 "$NV" --once 2>&1; else echo "（这台机器没装 nvitop，下面是 nvidia-smi）"; nvidia-smi 2>&1; fi
+"""
+
+
+def nvitop(cfg: Config, server: str, cols: int = 160) -> str:
+    """nvitop 的一次性快照（没装就退回 nvidia-smi），原样返回文本。"""
+    return run(cfg, server, NVITOP.replace("__COLS__", str(int(cols))), timeout=60)

@@ -366,9 +366,32 @@ async function renderServers(fresh = false) {
     }).join("");
     const short = (p) => p.split("/").filter(Boolean).slice(-2).join("/");
     return `<div class="server"><div class="name">${esc(s.server)}<small>${busyN ? `${busyN}/${gpusData.length} 张卡在用` : `全部 ${gpusData.length} 张空闲`}</small></div>
-      <div class="gpus">${gpus}</div><div class="legend">底色是显存，中间细条是利用率</div></div>`;
+      <div class="gpus" data-server="${esc(s.server)}" title="点击查看 nvitop">${gpus}</div>
+      <div class="legend">底色是显存，中间细条是利用率 · <button class="link nvitop-open" data-server="${esc(s.server)}">nvitop</button></div></div>`;
   }).join("");
+  box.querySelectorAll("[data-server]").forEach((el) => (el.onclick = () => openNvitop(el.dataset.server)));
 }
+
+let gpuServer = null;
+async function openNvitop(server) {
+  gpuServer = server;
+  $("gpuTitle").textContent = `${server} · nvitop`;
+  $("gpuMeta").textContent = "读取中";
+  if (!$("gpuDlg").open) $("gpuDlg").showModal();
+  try {
+    // 按对话框宽度估算列数，让 nvitop 的表格不折行
+    const cols = Math.max(120, Math.min(220, Math.floor(($("gpuView").clientWidth || 1100) / 7.2)));
+    const r = await api(`/api/nvitop/${encodeURIComponent(server)}?cols=${cols}`);
+    if (gpuServer !== server) return;
+    $("gpuView").textContent = r.text;
+    $("gpuMeta").textContent = `${r.ts} 的快照`;
+  } catch (e) {
+    $("gpuView").textContent = "";
+    $("gpuMeta").textContent = `读不到：${e.message}`;
+  }
+}
+$("gpuRefresh").onclick = () => gpuServer && openNvitop(gpuServer);
+$("gpuClose").onclick = () => $("gpuDlg").close();
 
 // ---------- 工作线悬停提示 ----------
 

@@ -259,6 +259,14 @@ def _collect_jobs(s):
     return st
 
 
+@app.get("/api/nvitop/{name}")
+def nvitop(name: str, cols: int = 160):
+    try:
+        return {"server": name, "text": remote.nvitop(cfg, name, cols), "ts": time.strftime("%H:%M:%S")}
+    except remote.RemoteError as e:
+        raise core.Error(str(e))
+
+
 @app.get("/api/servers")
 def servers(fresh: bool = False):
     # 一台一台来。tstar_002 通过 tstar_out 那台跳板机，两台并发会撞上跳板的连接限流
