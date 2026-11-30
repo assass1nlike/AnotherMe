@@ -163,7 +163,7 @@ def note(cfg: Config, **_):
 
 def finish(cfg: Config, timeout: float = 180) -> str:
     """退出前把没整理的对话整理掉。超时就不等了，下次启动接着补。"""
-    if not _pending.is_set():
+    if not (_pending.is_set() or has_new()):
         return "没有新对话"
     box: list[str] = []
     th = threading.Thread(target=lambda: box.append(catch_up(cfg)), daemon=True)
@@ -172,6 +172,13 @@ def finish(cfg: Config, timeout: float = 180) -> str:
     if th.is_alive():
         return "整理还没完成，下次启动时接着来"
     return box[0] if box else "整理结束"
+
+
+def has_new() -> bool:
+    """上次整理之后有没有新的对话。看库里的消息，不依赖进程内的标记，服务重启过也不会漏。"""
+    last_ts, last_id = _load_last()
+    rows = core.messages(limit=5)
+    return any((m["ts"], m["id"]) > (last_ts, last_id) and m["role"] in ("user", "assistant") for m in rows)
 
 
 def pending() -> bool:

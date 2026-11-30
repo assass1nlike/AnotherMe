@@ -31,7 +31,9 @@ def index():
 @app.on_event("shutdown")
 def _flush_memory():
     """退出前先把后台的档案任务跑完，再把这段对话整理进个人档案。
-    来不及的，下次启动接着补。"""
+    来不及的，下次启动接着补。代码改动触发的重启不做这些，留给真正退出时。"""
+    if getattr(app.state, "quick_exit", False):
+        return
     try:
         memory.wait(120)
     except Exception:
@@ -42,13 +44,21 @@ def _flush_memory():
         pass
 
 
-@app.post("/api/show")
-def show_window():
-    """应用窗口收在托盘里时，再次启动会调这个把它拿出来。"""
-    fn = getattr(app.state, "show", None)
-    if fn:
-        fn()
-    return {"ok": bool(fn)}
+class ShutdownIn(BaseModel):
+    quick: bool = False
+
+
+@app.post("/api/shutdown")
+def shutdown(b: ShutdownIn, request: Request):
+    """窗口进程用来关掉服务。quick=true 时是代码改动后的重启，跳过退出收尾。"""
+    if request.client and request.client.host not in ("127.0.0.1", "::1", "localhost", "testclient"):
+        raise core.Error("只接受本机的请求")
+    srv = getattr(app.state, "server", None)
+    if not srv:
+        return {"ok": False}
+    app.state.quick_exit = b.quick
+    srv.should_exit = True
+    return {"ok": True}
 
 
 @app.get("/api/state")
