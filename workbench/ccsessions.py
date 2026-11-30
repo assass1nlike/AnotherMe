@@ -195,6 +195,18 @@ def _env(cfg: Config) -> dict:
     return env
 
 
+def _settings_file(cfg: Config) -> Path:
+    from .config import DATA
+    cc = cfg.claude_code
+    env = {"ANTHROPIC_AUTH_TOKEN": cc.get("token", "")}
+    if cc.get("base_url"):
+        env["ANTHROPIC_BASE_URL"] = cc["base_url"]
+    f = DATA / "claude_code_settings.json"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps({"env": env}), encoding="utf-8")
+    return f
+
+
 def send(cfg: Config, key: str, text: str, timeout: int = 0) -> str:
     """在会话上接着跑一轮，返回它的回复。"""
     s = find(cfg, key)
@@ -211,6 +223,10 @@ def send(cfg: Config, key: str, text: str, timeout: int = 0) -> str:
     model = cfg.claude_code.get("model") or s["model"]
     if model:
         args += ["--model", model]
+    if not s["host"]:
+        # ~/.claude/settings.json 里的 env 会覆盖环境变量（用户在那里配过别的中转），
+        # 用 --settings 指定接口，它的优先级更高。凭据写进 data/ 下的文件，不出现在命令行里
+        args += ["--settings", str(_settings_file(cfg))]
     size = _size(cfg, s)
     if s["host"]:
         remote_cmd = f"cd {shlex.quote(s['cwd'])} && claude {' '.join(shlex.quote(a) for a in args)} {shlex.quote(text)}"
