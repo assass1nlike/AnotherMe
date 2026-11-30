@@ -101,3 +101,5 @@ token = ""
 model = ""
 cli = ""
 timeout = 900
+# Antigravity 的 language_server 路径，留空时用默认安装位置
+antigravity_cli = ""

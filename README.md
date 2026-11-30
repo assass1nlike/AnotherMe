@@ -34,6 +34,16 @@
 
 ## 项目主会话
 
+用户推进每个项目的主要场所是三个客户端里的会话，每个项目在 Claude Code、Codex 桌面端、Antigravity 里各有一个主会话，助手把它们当作了解项目进度的第一来源。
+
+- Claude Code：读桌面端存在本机的会话元数据，只认 pin 的会话（`workbench/ccsessions.py`）。
+- Codex 桌面端：读 `~/.codex/state_5.sqlite` 里的项目表和会话表，按工作目录归到项目（`workbench/appsessions.py`）。
+- Antigravity：读 `~/.gemini/antigravity/` 下的会话索引和每个会话的 sqlite（对话是 protobuf，按 step 解出用户和助手的文字）。
+
+三者统一在 `appsessions.py`：每轮对话的提示词带上各主会话的最后活动和进展摘要；`read_project_session` 读对话，`session` 可以写 `codex:项目名`、`antigravity:项目名` 指定客户端；`ask_project_session` 发话，让它在原会话里接着跑一轮：Claude 用 `claude -p --resume`，Codex 用 `codex exec resume`，Antigravity 用它自带的 agentapi。Claude 的会话三分钟内有活动时拒绝发送；发送失败时把写进会话记录的那一轮截掉。
+
+项目档案建档和同步时，三个客户端的主会话一起读进去，进展、卡点、下一步优先以它们的最新内容为准。
+
 用户推进每个项目的主要场所，是他在桌面端 Claude Code 里 pin 的会话，助手把它们当作了解项目进度的第一来源。`workbench/ccsessions.py` 直接读桌面端存在本机的会话元数据（标题、是否 pin、工作目录、对应的 CLI 会话 id、最近一轮的状态摘要），按工作目录对应到项目；对话记录本机会话在 `~/.claude/projects` 下，SSH 会话从服务器上读。
 
 - 每轮对话的提示词里带着每个 pin 会话的最后活动时间和状态摘要。

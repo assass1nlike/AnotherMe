@@ -7,7 +7,7 @@ from datetime import datetime
 
 from checklist import store as checklist
 
-from . import ask, chats, core, feishu, llm, memory, memlearn, qq_export, remote, sessions, sources, survey, websearch, workspace, ccsessions
+from . import ask, chats, core, feishu, llm, memory, memlearn, qq_export, remote, sessions, sources, survey, websearch, workspace, appsessions
 from .config import Config
 
 SYSTEM = """你是用户的个人工作助手，角色是“第二个我”：了解用户的科研项目、工作习惯和状态，帮用户规划每个工作日、记录每次切换，并在用户回到一件事时帮用户快速接上。用户是做科研的，项目大多在远程服务器上，实验常在 tmux 里跑。用户的痛点是一件事做久了会腻、想换，作息不规律。
@@ -33,7 +33,7 @@ research/ 当前的项目（来自各项目 determined.md）：
 {research}
 
 # 项目主会话
-用户推进每个项目的主要场所，是他在桌面端 Claude Code 里 pin 的会话（每个项目一个，SSH 到服务器的也算）。要了解某个项目现在的进度和内容，这是第一来源：先看下面的状态摘要，不够就用 read_project_session 读最近的对话，再看项目档案、determined.md 和服务器上的 exps.md。
+用户推进每个项目的主要场所：Claude Code（只认 pin 的）、Codex 桌面端、Antigravity，每个项目在这三处各有一个主会话，SSH 到服务器的也算。要了解某个项目现在的进度和内容，这是第一来源：先看下面的状态摘要，不够就用 read_project_session 读最近的对话，再看项目档案、determined.md 和服务器上的 exps.md。
 需要细节或要它做事时，用 ask_project_session 直接问那个会话，它有完整的上下文。发出去的话会留在用户的会话记录里，所以只发有必要的，说清楚要什么；会改代码、跑实验、提交这类有后果的事，先和用户确认。会话几分钟内有活动时会被拒绝，那是用户可能正在用，等一等或者告诉用户。
 {pinned}
 
@@ -209,11 +209,11 @@ TOOLS = [
                            ["server", "session", "text"])},
     {"name": "list_tmux", "description": "列出服务器上的 tmux 会话：名字、所在目录、正在跑的命令、最近活动时间。",
      "parameters": _schema({"server": S}, ["server"])},
-    {"name": "project_sessions", "description": "用户在桌面端 Claude Code 里 pin 的项目主会话：每个对应哪个项目、最后活动时间、最近一轮的状态摘要。all=true 时列出全部会话。",
+    {"name": "project_sessions", "description": "用户在 Claude Code、Codex、Antigravity 里推进各项目的主会话（Claude 只认 pin 的）：每个对应哪个项目、最后活动时间、最近的进展摘要。all=true 时列出全部会话。",
      "parameters": _schema({"all": {"type": "boolean"}})},
-    {"name": "read_project_session", "description": "读一个桌面端会话的对话（用户和会话的文字，不含工具调用）。session 给项目名、会话标题或 id；since 给日期时间（如 '2026-11-28'）只读那之后的，此时会连同压缩前的旧记录一起读。",
+    {"name": "read_project_session", "description": "读一个项目会话的对话（用户和会话的文字，不含工具调用）。session 给项目名、会话标题或 id；可用 codex:项目名、antigravity:项目名 指定客户端；since 给日期时间只读那之后的。",
      "parameters": _schema({"session": S, "limit": I, "since": S}, ["session"])},
-    {"name": "ask_project_session", "description": "给桌面端的一个会话发话，让它在原会话里接着跑一轮，返回它的回复；这一轮会留在那个会话的记录里，用户之后打开能看到。用来问进度细节、让它做事。会话几分钟内有活动（用户可能正在用）时会拒绝。",
+    {"name": "ask_project_session", "description": "给一个项目会话发话，让它在原会话里接着跑一轮，返回回复；这一轮会留在那个会话的记录里。三个客户端都支持。用来问进度细节、让它做事。Claude 的会话几分钟内有活动时会被拒绝。",
      "parameters": _schema({"session": S, "text": S}, ["session", "text"])},
     {"name": "local_list", "description": "列出本机某个目录的内容。只读。",
      "parameters": _schema({"path": S}, ["path"])},
@@ -436,14 +436,14 @@ class Agent:
                 return _dump("\n".join(rows) or "没有 tmux 会话")
             case "project_sessions":
                 if a.get("all"):
-                    rows = [("★ " if s["pinned"] else "") + f"{s['title']}（{s['host'] + ':' if s['host'] else ''}{s['cwd']}），{s['last_str']}"
-                            for s in ccsessions.all_sessions(c)[:40]]
+                    rows = [(s["app"] + (" ★" if s.get("pinned") else "") + f" {s['title']}（{s['cwd']}），{s['last_str']}")
+                            for s in appsessions.sessions(c)[:50]]
                     return _dump("\n".join(rows))
-                return ccsessions.overview(c)
+                return _dump(appsessions.overview(c))
             case "read_project_session":
-                return _dump(ccsessions.read(c, a["session"], a.get("limit", 30), a.get("since", "")))
+                return _dump(appsessions.read(c, a["session"], a.get("limit", 30), a.get("since", "")))
             case "ask_project_session":
-                return _dump(ccsessions.send(c, a["session"], a["text"]))
+                return _dump(appsessions.send(c, a["session"], a["text"]))
             case "local_list": return sources.list_dir(a["path"])
             case "local_read": return sources.read(a["path"], a.get("start_line", 1), a.get("lines", 200))
             case "local_search": return sources.search(a["pattern"], a.get("path", ""), a.get("glob", ""))
@@ -496,7 +496,7 @@ class Agent:
                                     memory=_memory_overview(self.cfg),
                                     layout=workspace.layout_text(self.cfg) or "（布局说明没读到）",
                                     research=workspace.brief(self.cfg, {p["name"] for p in core.list_projects()}),
-                                    pinned=_safe_call(lambda: ccsessions.overview(self.cfg), "（读不到桌面端会话）"))
+                                    pinned=_safe_call(lambda: appsessions.overview(self.cfg), "（读不到项目会话）"))
                       + f"\n\n# 服务器\n{servers}")
             calls: list[dict] = []
 

@@ -261,27 +261,27 @@ def _read_codex(cfg: Config, name: str, p: dict, dossier: str, since: float) -> 
 
 
 def _read_pinned(cfg: Config, name: str, p: dict, dossier: str, since: str) -> tuple[str, int]:
-    """把用户在桌面端 pin 的这个项目主会话里、上次同步以来的对话读进档案。"""
-    from . import ccsessions
-    sess = [s for s in ccsessions.pinned(cfg) if ccsessions.project_of(cfg, s, [p]) == p["name"]]
+    """把用户在 Claude Code、Codex、Antigravity 里推进这个项目的主会话，读进档案。"""
+    from . import appsessions
+    sess = appsessions.by_project(cfg, p["name"])
     marker = _exps_cache(name, "pinned")
     if not marker.exists():
-        since = ""  # 第一次关联主会话：读它当前这一段的全部对话（更早被压缩的部分，开头有摘要）
+        since = ""  # 第一次关联：读每个主会话当前这一段的全部对话
     rows = []
     for s in sess:
-        rows += [t for t in ccsessions.turns(cfg, s) if t["ts"] >= since]
+        rows += appsessions.turns_of(cfg, s, since)
     marker.parent.mkdir(parents=True, exist_ok=True)
-    marker.write_text(" ".join(s["cli"] for s in sess), encoding="utf-8")
+    marker.write_text(" ".join(f"{s['app']}:{s['id']}" for s in sess), encoding="utf-8")
     if not rows:
         return dossier, 0
     rows.sort(key=lambda t: t["ts"])
-    text = "".join("\n\n[" + t["ts"] + " " + ("用户" if t["role"] == "user" else "会话") + "] " + t["text"]
+    text = "".join("\n\n[" + (t["ts"] or "") + " " + ("用户" if t["role"] == "user" else "会话") + "] " + t["text"]
                    for t in rows).strip()
-    chunks = _chunks(text, CODEX_CHUNK, r"\n\n(?=\[\d{4}-\d\d-\d\d \d\d:\d\d (?:用户|会话)\])")
+    chunks = _chunks(text, CODEX_CHUNK, r"\n\n(?=\[[\d: -]* (?:用户|会话)\])")
     for i, ch in enumerate(chunks, 1):
-        _progress(name, f"通读主会话，第 {i}/{len(chunks)} 段")
+        _progress(name, f"通读项目主会话，第 {i}/{len(chunks)} 段")
         dossier = _update(cfg, name, dossier, ch,
-                          f"用户在桌面端 pin 的项目主会话（用户和 Claude Code 的对话），第 {i}/{len(chunks)} 段，按时间顺序")
+                          f"用户在 Claude Code、Codex、Antigravity 里推进这个项目的主会话（用户和助手的对话），第 {i}/{len(chunks)} 段，按时间顺序")
         write(name, dossier)
     return dossier, len(rows)
 
