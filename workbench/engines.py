@@ -225,15 +225,19 @@ def _codex_tool(item: dict) -> str:
 
 
 def gemini_turn(cfg: Config, m: ModelCfg, system: str, prompt: str, session: str, effort: str,
-                cwd: str, on_event, stop: Stop) -> tuple[str, str]:
-    """Gemini 走 Antigravity 的 agentapi。它没有系统提示词入口，规则只能并进这条消息里。"""
+                cwd: str, on_event, stop: Stop, use_mcp: bool = True) -> tuple[str, str]:
+    """Gemini 走 Antigravity 的 agentapi。它没有系统提示词入口，规则只能并进这条消息里。
+    use_mcp 为真时，只在建这一轮会话的瞬间挂上 AnotherMe 的 MCP，用完立刻还原。"""
     from . import gemini
     text = prompt if session else f"{system}\n\n---\n\n{prompt}"
-    cid, reply = gemini.turn(session, text, m.model, on_event, lambda: bool(stop))
+    cid, reply = gemini.turn(session, text, m.model, on_event, lambda: bool(stop),
+                             port=cfg.port if use_mcp else 0)
     return reply, cid
 
 
 def run(cfg: Config, m: ModelCfg, system: str, prompt: str, session: str, effort: str, cwd: str,
-        on_event, stop: Stop) -> tuple[str, str]:
-    fn = {"claude": claude_turn, "gemini": gemini_turn}.get(kind(m), codex_turn)
+        on_event, stop: Stop, use_mcp: bool = True) -> tuple[str, str]:
+    if kind(m) == "gemini":
+        return gemini_turn(cfg, m, system, prompt, session, effort, cwd, on_event, stop, use_mcp)
+    fn = claude_turn if kind(m) == "claude" else codex_turn
     return fn(cfg, m, system, prompt, session, effort, cwd, on_event, stop)

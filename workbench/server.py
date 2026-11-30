@@ -189,11 +189,12 @@ class ChatIn(BaseModel):
     text: str
     model: str | None = None
     effort: str = ""
+    use_mcp: bool = True
 
 
 @app.post("/api/chat")
 def chat(b: ChatIn):
-    return agent.chat(b.text, b.model, b.effort)
+    return agent.chat(b.text, b.model, b.effort, use_mcp=b.use_mcp)
 
 
 @app.post("/api/chat/stream")
@@ -207,7 +208,7 @@ def chat_stream(b: ChatIn):
     def work():
         _running["stop"] = stop
         try:
-            res = agent.chat(b.text, b.model, b.effort, on_event=q.put, stop=stop)
+            res = agent.chat(b.text, b.model, b.effort, on_event=q.put, stop=stop, use_mcp=b.use_mcp)
             q.put({"type": "done", **res})
         except Exception as e:
             q.put({"type": "done", "reply": f"出错：{e}", "tools": []})

@@ -175,6 +175,8 @@ select { cursor: pointer; }
 .composer .bar select { width: auto; min-width: 0; padding: 3px 8px; font-size: 13px; }
 .composer .bar #model { flex: 0 1 220px; }
 .composer .bar .icon { font-size: 16px; line-height: 1; padding: 2px 4px; }
+.composer .bar .mcp-toggle { font-size: 13px; color: var(--muted); user-select: none; }
+.composer .bar .mcp-toggle input { width: auto; }
 .composer .bar { flex-wrap: nowrap; }
 .composer .bar button { flex: none; }
 .composer .bar #effort { flex: 0 0 auto; }

@@ -31,7 +31,7 @@ api_key = ""
 api_key_env = "OPENAI_API_KEY"
 
 # Gemini 走 Antigravity：请求由 Antigravity 发出（有的中转只认它自己的客户端），
-# 所以用时 Antigravity 要开着。model 填 Antigravity 里的模型 id。要让它调用 AnotherMe 的工具，还需在 ~/.gemini/config/mcp_config.json 里配 MCP，见 README。
+# 所以用时 Antigravity 要开着。model 填 Antigravity 里的模型 id。AnotherMe 的工具由程序在每轮对话开始时临时挂进 Antigravity 的 mcp_config.json，用完还原，不需要手动配置。
 # [[models]]
 # name = "gemini"
 # provider = "gemini"

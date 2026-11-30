@@ -56,6 +56,7 @@ async function refresh() {
       $("model").add(new Option(shown, m.name));
     }
     $("model").value = localStorage.getItem("model") || S.default_model;
+    syncMcp();
   }
 }
 
@@ -644,7 +645,7 @@ async function send(text) {
   try {
     const resp = await fetch("/api/chat/stream", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, model: $("model").value, effort: $("effort").value }),
+      body: JSON.stringify({ text, model: $("model").value, effort: $("effort").value, use_mcp: $("useMcp").checked }),
     });
     if (!resp.ok) throw new Error(`请求失败（${resp.status}）`);
     const reader = resp.body.getReader();
@@ -678,7 +679,10 @@ $("input").addEventListener("keydown", (e) => {
 });
 $("startBtn").onclick = () => send("开工");
 $("endBtn").onclick = () => send("收工");
-$("model").onchange = () => localStorage.setItem("model", $("model").value);
+function syncMcp() { $("mcpWrap").hidden = !/gemini/i.test($("model").value); }
+$("useMcp").checked = localStorage.getItem("useMcp") !== "0";
+$("useMcp").onchange = () => localStorage.setItem("useMcp", $("useMcp").checked ? "1" : "0");
+$("model").onchange = () => { localStorage.setItem("model", $("model").value); syncMcp(); };
 $("effort").value = localStorage.getItem("effort") || "";
 $("effort").onchange = () => localStorage.setItem("effort", $("effort").value);
 $("refreshModels").onclick = async () => {

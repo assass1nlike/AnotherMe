@@ -53,6 +53,57 @@ def _cli(args: list[str], timeout: int = 60) -> dict:
         raise ValueError(f"agentapi 没有返回可读的结果：{out[-400:]}")
 
 
+# ---------- MCP：只在 Gemini 这一轮临时挂上 ----------
+
+CONFIG = lambda: Path.home() / ".gemini" / "config" / "mcp_config.json"  # noqa: E731
+MCP_NAME = "anotherme"
+
+
+def mcp_attached() -> bool:
+    try:
+        d = json.loads(CONFIG().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return MCP_NAME in (d.get("mcpServers") or {})
+
+
+def attach_mcp(port: int):
+    """把 AnotherMe 的工具挂进 Antigravity 的全局 MCP 配置。
+
+    Antigravity 每开一个新会话就重读这个文件，所以挂上之后新会话才有工具；
+    用完立刻还原，用户自己在 Antigravity 里开的会话就不会被这些工具占上下文。
+    返回一个还原函数。
+    """
+    f = CONFIG()
+    try:
+        before = f.read_text(encoding="utf-8")
+    except OSError:
+        before = ""
+    try:
+        d = json.loads(before) if before.strip() else {}
+    except ValueError:
+        d = {}
+    d.setdefault("mcpServers", {})[MCP_NAME] = {"url": f"http://127.0.0.1:{port}/mcp"}
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    restored = {"done": False}
+
+    def restore():
+        if restored["done"]:
+            return
+        restored["done"] = True
+        try:
+            if before.strip():
+                f.write_text(before, encoding="utf-8")
+            else:
+                f.write_text(json.dumps({"mcpServers": {}}, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError:
+            pass
+
+    return restore
+
+
 def _summary(cid: str) -> tuple[str, int]:
     """会话状态和步骤数；会话还没出现时返回空。"""
     db = APP() / "conversation_summaries.db"
@@ -151,18 +202,32 @@ def _step_info(typ: int, payload: bytes, meta: bytes) -> dict | None:
 
 
 def turn(cid: str, text: str, model: str, on_event, stop, timeout: int = 1800,
-         poll: float = 1.5) -> tuple[str, str]:
-    """发一轮，等它跑完，返回 (会话 id, 助手的回复)。cid 为空时新开一个会话。"""
-    if cid:
-        before = _summary(cid)[1]
-        _cli(["send-message", cid, text])
-    else:
-        args = ["new-conversation"]
-        if model:
-            args.append(f"--model={model}")
-        args += ["--title=AnotherMe", text]
-        cid = _cli(args)["response"]["newConversation"]["conversationId"]
-        before = 0
+         poll: float = 1.5, port: int = 0) -> tuple[str, str]:
+    """发一轮，等它跑完，返回 (会话 id, 助手的回复)。cid 为空时新开一个会话。
+
+    port 非 0 时，只在建会话/投递这一瞬间把 AnotherMe 的 MCP 挂上，紧接着还原，
+    这样这一轮的会话能用 AnotherMe 的工具，而用户自己开的会话不受影响。
+    """
+    restore = attach_mcp(port) if port else None
+    try:
+        if cid:
+            before = _summary(cid)[1]
+            _cli(["send-message", cid, text])
+        else:
+            args = ["new-conversation"]
+            if model:
+                args.append(f"--model={model}")
+            args += ["--title=AnotherMe", text]
+            cid = _cli(args)["response"]["newConversation"]["conversationId"]
+            before = 0
+    finally:
+        # Antigravity 建会话之后才去连 MCP，立刻还原会让它连不到，等它把工具清单建起来再还原
+        if restore:
+            deadline = time.time() + 25
+            while time.time() < deadline and not (APP() / "mcp" / MCP_NAME).is_dir():
+                time.sleep(0.3)
+            time.sleep(1.0)
+            restore()
 
     start = time.time()
     seen = before

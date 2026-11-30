@@ -485,7 +485,7 @@ class Agent:
                 "Claude Code / Codex 自带的读写文件、跑命令等工具也都能用；服务器上的操作照样遵守上面的写入规则。")
 
     def chat(self, text: str, model: str | None = None, effort: str = "", on_event=None,
-             stop: "engines.Stop | None" = None) -> dict:
+             stop: "engines.Stop | None" = None, use_mcp: bool = True) -> dict:
         # 随手记不依赖模型，模型不可用时也能记下
         m = re.match(r"^\s*(?:记一下|记下)\s*[：:，,]?\s*(.+)|^\s*记\s*[：:]\s*(.+)", text, re.S)
         if m:
@@ -522,7 +522,7 @@ class Agent:
             sid = sess.get("sid", "")
             try:
                 reply, sid = engines.run(self.cfg, mc, self._system(), prompt, sid, effort,
-                                         str(workspace.root(self.cfg)), ev, stop)
+                                         str(workspace.root(self.cfg)), ev, stop, use_mcp)
             except Exception as e:
                 reply = f"调用模型失败：{type(e).__name__}: {e}"
             reply = llm.clean_text(reply)
