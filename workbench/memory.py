@@ -264,9 +264,14 @@ def _read_pinned(cfg: Config, name: str, p: dict, dossier: str, since: str) -> t
     """把用户在桌面端 pin 的这个项目主会话里、上次同步以来的对话读进档案。"""
     from . import ccsessions
     sess = [s for s in ccsessions.pinned(cfg) if ccsessions.project_of(cfg, s, [p]) == p["name"]]
+    marker = _exps_cache(name, "pinned")
+    if not marker.exists():
+        since = ""  # 第一次关联主会话：读它当前这一段的全部对话（更早被压缩的部分，开头有摘要）
     rows = []
     for s in sess:
-        rows += [t for t in ccsessions.turns(cfg, s, include_prior=not since) if t["ts"] >= since]
+        rows += [t for t in ccsessions.turns(cfg, s) if t["ts"] >= since]
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(" ".join(s["cli"] for s in sess), encoding="utf-8")
     if not rows:
         return dossier, 0
     rows.sort(key=lambda t: t["ts"])
