@@ -190,7 +190,31 @@ def open_tasks() -> list[dict]:
 
 # ---------- 工作日 ----------
 
+STALE_HOURS = 16  # 工作日开着、这么久没有任何活动，就当忘了收工
+
+
+def close_stale_days() -> int:
+    """忘了收工的工作日：在最后一次活动的时间点替它收工，免得计时一直累加。返回收掉的个数。"""
+    n = 0
+    with db() as con:
+        for d in con.execute("SELECT * FROM days WHERE status='active'").fetchall():
+            last = max(filter(None, [
+                d["start_ts"],
+                con.execute("SELECT MAX(ts) FROM events WHERE day_id=?", (d["id"],)).fetchone()[0],
+                con.execute("SELECT MAX(ts) FROM messages WHERE ts>=?", (d["start_ts"],)).fetchone()[0],
+            ]))
+            if _minutes(last, now()) < STALE_HOURS * 60:
+                continue
+            cur, _ = _current(_events(con, d["id"]))
+            con.execute("INSERT INTO events(day_id, ts, kind, from_task) VALUES(?,?, 'end', ?)", (d["id"], last, cur))
+            con.execute("UPDATE days SET status='done', end_ts=?, review=? WHERE id=?",
+                        (last, f"（{STALE_HOURS} 小时没有活动，按最后一次活动的时间自动收工）", d["id"]))
+            n += 1
+    return n
+
+
 def active_day() -> dict | None:
+    close_stale_days()
     with db() as con:
         r = con.execute("SELECT * FROM days WHERE status='active' ORDER BY id DESC LIMIT 1").fetchone()
     return dict(r) if r else None
