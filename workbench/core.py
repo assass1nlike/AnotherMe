@@ -418,9 +418,10 @@ def state() -> dict:
 
 # ---------- 对话记录 ----------
 
-def add_message(role: str, content: str, meta: str = ""):
+def add_message(role: str, content: str, meta: str = "") -> int:
     with db() as con:
-        con.execute("INSERT INTO messages(ts, role, content, meta) VALUES(?,?,?,?)", (now(), role, content, meta))
+        cur = con.execute("INSERT INTO messages(ts, role, content, meta) VALUES(?,?,?,?)", (now(), role, content, meta))
+        return cur.lastrowid
 
 
 def rewind(message_id: int) -> int:
@@ -428,28 +429,53 @@ def rewind(message_id: int) -> int:
     with db() as con:
         n = con.execute("SELECT COUNT(*) FROM messages WHERE id>=?", (message_id,)).fetchone()[0]
         con.execute("DELETE FROM messages WHERE id>=?", (message_id,))
+    _write_context({**_read_context(), "engines": {}})  # 引擎会话里还有删掉的内容，下一轮开新会话
     return n
 
 
 CONTEXT = DATA / "context.json"  # 从哪条消息起算作当前对话（之前的照样保留，只是不再带给模型）
 
 
-def context_start() -> int:
+def _read_context() -> dict:
+    import json
     try:
-        import json
-        return int(json.loads(CONTEXT.read_text(encoding="utf-8")).get("after_id", 0))
+        return json.loads(CONTEXT.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return 0
+        return {}
+
+
+def _write_context(d: dict):
+    import json
+    DATA.mkdir(parents=True, exist_ok=True)
+    CONTEXT.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+
+
+def context_start() -> int:
+    return int(_read_context().get("after_id", 0))
 
 
 def new_context() -> int:
-    """开一段新对话：之后发给模型的上下文只从现在起算。返回分界的消息 id。"""
-    import json
+    """开一段新对话：之后发给模型的上下文只从现在起算，引擎会话也换新的。返回分界的消息 id。"""
     with db() as con:
         last = con.execute("SELECT COALESCE(MAX(id), 0) FROM messages").fetchone()[0]
-    DATA.mkdir(parents=True, exist_ok=True)
-    CONTEXT.write_text(json.dumps({"after_id": last, "ts": now()}), encoding="utf-8")
+    _write_context({"after_id": last, "ts": now(), "engines": {}})
     return last
+
+
+def engine_session(kind: str) -> dict:
+    """{"sid": 引擎会话 id, "fed": 已经喂给这个会话的最后一条消息 id}；没有时为空。"""
+    return _read_context().get("engines", {}).get(kind, {})
+
+
+def set_engine_session(kind: str, sid: str, fed: int):
+    d = _read_context()
+    d.setdefault("engines", {})[kind] = {"sid": sid, "fed": fed}
+    _write_context(d)
+
+
+def messages_after(msg_id: int) -> list[dict]:
+    with db() as con:
+        return [dict(r) for r in con.execute("SELECT * FROM messages WHERE id>? ORDER BY id", (msg_id,))]
 
 
 def messages(since: str | None = None, limit: int = 60) -> list[dict]:

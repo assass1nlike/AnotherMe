@@ -7,3 +7,5 @@ zstandard
 cryptography
 pystray
 Pillow
+claude-agent-sdk
+mcp

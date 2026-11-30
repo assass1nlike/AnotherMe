@@ -2,11 +2,11 @@ import threading
 import time
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import ask, config, core, jobs, memlearn, memory, models, remote
+from . import ask, config, core, engines, jobs, mcptools, memlearn, memory, models, remote
 from .agent import Agent
 
 cfg = config.load()
@@ -16,6 +16,8 @@ agent = Agent(cfg)
 app = FastAPI(title="AnotherMe")
 WEB = config.ROOT / "web"
 app.mount("/static", StaticFiles(directory=WEB), name="static")
+mcptools.mount(app, agent)  # 引擎通过 /mcp 调 AnotherMe 的工具
+_running: dict = {}  # 正在跑的那一轮的 Stop，供停止按钮用
 
 
 @app.exception_handler(core.Error)
@@ -192,6 +194,49 @@ class ChatIn(BaseModel):
 @app.post("/api/chat")
 def chat(b: ChatIn):
     return agent.chat(b.text, b.model, b.effort)
+
+
+@app.post("/api/chat/stream")
+def chat_stream(b: ChatIn):
+    """同 /api/chat，但边跑边以 SSE 推送文字和工具调用，最后一条是 {"type": "done", ...}。"""
+    import json
+    import queue
+    q: queue.Queue = queue.Queue()
+    stop = engines.Stop()
+
+    def work():
+        _running["stop"] = stop
+        try:
+            res = agent.chat(b.text, b.model, b.effort, on_event=q.put, stop=stop)
+            q.put({"type": "done", **res})
+        except Exception as e:
+            q.put({"type": "done", "reply": f"出错：{e}", "tools": []})
+        finally:
+            if _running.get("stop") is stop:
+                _running.pop("stop", None)
+
+    threading.Thread(target=work, daemon=True).start()
+
+    def gen():
+        while True:
+            try:
+                e = q.get(timeout=15)
+            except queue.Empty:
+                yield ": keep-alive\n\n"
+                continue
+            yield "data: " + json.dumps(e, ensure_ascii=False, default=str) + "\n\n"
+            if e["type"] == "done":
+                return
+
+    return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+@app.post("/api/chat/stop")
+def chat_stop():
+    s = _running.get("stop")
+    if s is not None:  # Stop 的 __bool__ 表示“已被停止”，不能直接当存在判断
+        s.set()
+    return {"ok": s is not None}
 
 
 @app.post("/api/models/refresh")

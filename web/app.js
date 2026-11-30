@@ -607,21 +607,64 @@ $("newChat").onclick = async () => {
 async function send(text) {
   text = text.trim();
   if (!text || busy) return;
-  busy = true; $("send").disabled = true;
+  busy = true;
+  const sendBtn = $("send");
+  sendBtn.type = "button"; sendBtn.textContent = "停止";
+  sendBtn.onclick = () => api("/api/chat/stop", {}).catch(() => {});
   const log = $("log");
   log.querySelector(".welcome")?.remove();
   log.append(msgEl({ role: "user", content: text }));
-  const pending = document.createElement("div");
-  pending.className = "msg pending"; pending.textContent = "助手在处理";
-  log.append(pending); log.scrollTop = log.scrollHeight;
-  try {
-    const r = await api("/api/chat", { text, model: $("model").value, effort: $("effort").value });
-    pending.replaceWith(msgEl({ role: "assistant", content: r.reply, tools: r.tools }));
-  } catch (e) {
-    pending.replaceWith(msgEl({ role: "assistant", content: `出错了：${e.message}` }));
-  }
+  // 流式显示：先放一个占位，收到文字和工具调用就边收边画
+  const live = document.createElement("div");
+  live.className = "msg assistant";
+  const body = document.createElement("div");
+  body.className = "body";
+  const hint = document.createElement("div");
+  hint.className = "msg pending"; hint.textContent = "助手在处理";
+  const toolsEl = document.createElement("div");
+  toolsEl.className = "tools";
+  live.append(body, toolsEl); log.append(live, hint);
   log.scrollTop = log.scrollHeight;
-  busy = false; $("send").disabled = false;
+  let acc = "", final = null;
+  const toolNames = new Map();
+  const drawTools = () => {
+    toolsEl.innerHTML = [...toolNames].map(([n, st]) => `<span class="${st === "err" ? "err" : ""}">${esc(TOOL_LABELS[n] || n)}${st === "run" ? "…" : ""}</span>`).join("");
+  };
+  const onEvent = (e) => {
+    if (e.type === "text") { acc += e.delta; body.innerHTML = md(acc); hint.remove(); }
+    else if (e.type === "tool") { toolNames.set(e.name, "run"); drawTools(); }
+    else if (e.type === "tool_done") { toolNames.set(e.name, e.error ? "err" : "ok"); drawTools(); }
+    else if (e.type === "done") final = e;
+    log.scrollTop = log.scrollHeight;
+  };
+  try {
+    const resp = await fetch("/api/chat/stream", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, model: $("model").value, effort: $("effort").value }),
+    });
+    if (!resp.ok) throw new Error(`请求失败（${resp.status}）`);
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (chunk.startsWith("data: ")) onEvent(JSON.parse(chunk.slice(6)));
+      }
+    }
+    if (!final) throw new Error("连接中断");
+    live.replaceWith(msgEl({ role: "assistant", content: final.reply, tools: final.tools }));
+  } catch (e) {
+    live.replaceWith(msgEl({ role: "assistant", content: acc ? `${acc}\n\n（出错：${e.message}）` : `出错了：${e.message}` }));
+  }
+  hint.remove();
+  log.scrollTop = log.scrollHeight;
+  busy = false;
+  sendBtn.type = "submit"; sendBtn.textContent = "发送"; sendBtn.onclick = null;
   refresh();
 }
 

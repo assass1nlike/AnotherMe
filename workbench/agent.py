@@ -7,7 +7,7 @@ from datetime import datetime
 
 from checklist import store as checklist
 
-from . import ask, chats, core, feishu, llm, memory, memlearn, qq_export, remote, sessions, sources, survey, websearch, workspace, appsessions
+from . import ask, chats, core, engines, feishu, llm, memory, memlearn, qq_export, remote, sessions, sources, survey, websearch, workspace, appsessions
 from .config import Config
 
 SYSTEM = """你是用户的个人工作助手，角色是“第二个我”：了解用户的科研项目、工作习惯和状态，帮用户规划每个工作日、记录每次切换，并在用户回到一件事时帮用户快速接上。用户是做科研的，项目大多在远程服务器上，实验常在 tmux 里跑。用户的痛点是一件事做久了会腻、想换，作息不规律。
@@ -16,7 +16,7 @@ SYSTEM = """你是用户的个人工作助手，角色是“第二个我”：�
 {profile}
 
 # 当前状态
-{state}
+每条用户消息开头的 <state> 里是发这条消息那一刻的状态（时间、工作日、任务、收件箱）。要更新的信息用 get_state 再读。
 
 # 项目档案
 {dossiers}
@@ -466,24 +466,26 @@ class Agent:
             case "feishu_search": return feishu.search(a["keyword"], a.get("start", ""), a.get("end", ""))
         return f"未知工具 {name}"
 
-    def _history(self) -> list[dict]:
-        d = core.active_day()
-        msgs = core.messages(since=d["start_ts"] if d else None, limit=40 if d else 16)
-        cut = core.context_start()  # 用户点过“新对话”：之前的不带
-        msgs = [m for m in msgs if m["id"] > cut]
-        out: list[dict] = []
-        for m in msgs:
-            role = "assistant" if m["role"] == "assistant" else "user"
-            text = m["content"] if m["role"] != "note" else f"（界面操作记录）{m['content']}"
-            if out and out[-1]["role"] == role:
-                out[-1]["content"] += "\n\n" + text
-            else:
-                out.append({"role": role, "content": text})
-        while out and out[0]["role"] != "user":
-            out.pop(0)
-        return out
+    def _catch_up(self, fed: int, upto: int) -> str:
+        """引擎会话没见过的那段记录（换了引擎、开了新会话、界面上的操作），转成文字补给它。"""
+        rows = [m for m in core.messages_after(max(fed, core.context_start())) if m["id"] < upto]
+        if not fed:
+            rows = rows[-40:]
+        names = {"user": "用户", "assistant": "你", "note": "界面操作"}
+        return "\n\n".join(f"[{m['ts']} {names.get(m['role'], m['role'])}] {m['content']}" for m in rows)
 
-    def chat(self, text: str, model: str | None = None, effort: str = "") -> dict:
+    def _system(self) -> str:
+        servers = "，".join(f"{s.name}（ssh {s.host}，项目目录 {' '.join(s.roots)}）" for s in self.cfg.servers)
+        return (SYSTEM.format(profile=core.read_profile(), dossiers=_dossiers(),
+                              memory=_memory_overview(self.cfg),
+                              layout=workspace.layout_text(self.cfg) or "（布局说明没读到）",
+                              research=workspace.brief(self.cfg, {p["name"] for p in core.list_projects()}),
+                              pinned=_safe_call(lambda: appsessions.overview(self.cfg), "（读不到项目会话）"))
+                + f"\n\n# 服务器\n{servers}\n\n# 工具\nAnotherMe 自己的工具在 MCP 服务 {engines.MCP} 里。"
+                "Claude Code / Codex 自带的读写文件、跑命令等工具也都能用；服务器上的操作照样遵守上面的写入规则。")
+
+    def chat(self, text: str, model: str | None = None, effort: str = "", on_event=None,
+             stop: "engines.Stop | None" = None) -> dict:
         # 随手记不依赖模型，模型不可用时也能记下
         m = re.match(r"^\s*(?:记一下|记下)\s*[：:，,]?\s*(.+)|^\s*记\s*[：:]\s*(.+)", text, re.S)
         if m:
@@ -491,25 +493,41 @@ class Agent:
             core.add_inbox((m.group(1) or m.group(2)).strip())
             core.add_message("assistant", "记了")
             return {"reply": "记了", "tools": [{"name": "add_inbox", "args": {}, "error": False}]}
+        stop = stop if stop is not None else engines.Stop()  # Stop 的 __bool__ 表示“已被停止”，不能用 or
+        on_event = on_event or (lambda e: None)
         with self.lock:
-            core.add_message("user", text)
-            servers = "，".join(f"{s.name}（ssh {s.host}，项目目录 {' '.join(s.roots)}）" for s in self.cfg.servers)
-            system = (SYSTEM.format(profile=core.read_profile(), state=_brief_state(), dossiers=_dossiers(),
-                                    memory=_memory_overview(self.cfg),
-                                    layout=workspace.layout_text(self.cfg) or "（布局说明没读到）",
-                                    research=workspace.brief(self.cfg, {p["name"] for p in core.list_projects()}),
-                                    pinned=_safe_call(lambda: appsessions.overview(self.cfg), "（读不到项目会话）"))
-                      + f"\n\n# 服务器\n{servers}")
+            uid = core.add_message("user", text)
+            try:
+                mc = self.cfg.model(model)
+            except KeyError as e:
+                core.add_message("assistant", f"调用模型失败：{e}")
+                return {"reply": f"调用模型失败：{e}", "tools": []}
+            kind = engines.kind(mc)
+            sess = core.engine_session(kind)
+            earlier = self._catch_up(sess.get("fed", 0) if sess.get("sid") else 0, uid)
+            prompt = (f"<earlier>\n这段对话里你还没看到的记录：\n{earlier}\n</earlier>\n\n" if earlier else "") \
+                + f"<state>\n{_brief_state()}\n</state>\n\n{text}"
             calls: list[dict] = []
 
-            def on_tool(name, args, result):
-                calls.append({"name": name, "args": args, "error": result.startswith("出错")})
+            def ev(e):
+                if e["type"] == "tool":
+                    calls.append({"name": e["name"], "args": e.get("args") or {}, "error": False})
+                elif e["type"] == "tool_done":
+                    for c in reversed(calls):
+                        if c["name"] == e["name"]:
+                            c["error"] = c["error"] or e["error"]
+                            break
+                on_event(e)
 
+            sid = sess.get("sid", "")
             try:
-                reply = llm.run_turn(self.cfg.model(model), system, self._history(), TOOLS, self.execute, on_tool,
-                                     effort=effort)
+                reply, sid = engines.run(self.cfg, mc, self._system(), prompt, sid, effort,
+                                         str(workspace.root(self.cfg)), ev, stop)
             except Exception as e:
-                reply = f"调用模型失败：{e}"
-            core.add_message("assistant", reply, json.dumps(calls, ensure_ascii=False))
+                reply = f"调用模型失败：{type(e).__name__}: {e}"
+            reply = llm.clean_text(reply)
+            aid = core.add_message("assistant", reply, json.dumps(calls, ensure_ascii=False))
+            if sid:
+                core.set_engine_session(kind, sid, aid)
             memlearn.note(self.cfg)
             return {"reply": reply, "tools": calls}
