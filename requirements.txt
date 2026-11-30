@@ -5,3 +5,5 @@ openai
 pywebview
 zstandard
 cryptography
+pystray
+Pillow

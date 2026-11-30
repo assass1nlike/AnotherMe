@@ -42,6 +42,15 @@ def _flush_memory():
         pass
 
 
+@app.post("/api/show")
+def show_window():
+    """应用窗口收在托盘里时，再次启动会调这个把它拿出来。"""
+    fn = getattr(app.state, "show", None)
+    if fn:
+        fn()
+    return {"ok": bool(fn)}
+
+
 @app.get("/api/state")
 def state():
     st = core.state()
