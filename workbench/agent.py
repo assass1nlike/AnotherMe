@@ -483,7 +483,7 @@ class Agent:
             out.pop(0)
         return out
 
-    def chat(self, text: str, model: str | None = None) -> dict:
+    def chat(self, text: str, model: str | None = None, effort: str = "") -> dict:
         # 随手记不依赖模型，模型不可用时也能记下
         m = re.match(r"^\s*(?:记一下|记下)\s*[：:，,]?\s*(.+)|^\s*记\s*[：:]\s*(.+)", text, re.S)
         if m:
@@ -506,7 +506,8 @@ class Agent:
                 calls.append({"name": name, "args": args, "error": result.startswith("出错")})
 
             try:
-                reply = llm.run_turn(self.cfg.model(model), system, self._history(), TOOLS, self.execute, on_tool)
+                reply = llm.run_turn(self.cfg.model(model), system, self._history(), TOOLS, self.execute, on_tool,
+                                     effort=effort)
             except Exception as e:
                 reply = f"调用模型失败：{e}"
             core.add_message("assistant", reply, json.dumps(calls, ensure_ascii=False))

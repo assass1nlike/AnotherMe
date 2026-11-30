@@ -28,13 +28,19 @@ def _retry(fn):
             time.sleep(3 * (i + 1) ** 2)
 
 
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+
+
 def run_turn(cfg: ModelCfg, system: str, history: list[dict], tools: list[dict],
-             execute: ToolExec, on_tool: Callable[[str, dict, str], None] | None = None) -> str:
-    """history 是 [{"role": "user"|"assistant", "content": str}]，返回模型的最终文字回复。"""
+             execute: ToolExec, on_tool: Callable[[str, dict, str], None] | None = None,
+             effort: str = "") -> str:
+    """history 是 [{"role": "user"|"assistant", "content": str}]，返回模型的最终文字回复。
+    effort 是思考深度（low、medium、high、xhigh、max），留空用模型默认值。"""
     if not cfg.key():
         raise RuntimeError(f"模型 {cfg.name} 没有配置 API key（config.toml 的 api_key 或环境变量 {cfg.api_key_env}）")
+    effort = effort if effort in EFFORTS else ""
     fn = _anthropic if cfg.provider == "anthropic" else _openai
-    return fn(cfg, system, history, tools, execute, on_tool)
+    return fn(cfg, system, history, tools, execute, on_tool, effort)
 
 
 def complete(cfg: ModelCfg, system: str, prompt: str, max_tokens: int = 12000) -> str:
@@ -64,14 +70,16 @@ def _call(execute, on_tool, name, args) -> str:
     return result
 
 
-def _anthropic(cfg, system, history, tools, execute, on_tool) -> str:
+def _anthropic(cfg, system, history, tools, execute, on_tool, effort="") -> str:
     import anthropic
     client = anthropic.Anthropic(api_key=cfg.key(), base_url=cfg.base_url or None)
     msgs = [{"role": m["role"], "content": m["content"]} for m in history]
     spec = [{"name": t["name"], "description": t["description"], "input_schema": t["parameters"]} for t in tools]
+    extra = {"output_config": {"effort": effort}} if effort else {}
     for _ in range(MAX_STEPS):
-        resp = _retry(lambda: client.messages.create(model=cfg.model, max_tokens=4096, system=system,
-                                                     messages=msgs, tools=spec))
+        # 新模型的思考默认开着，思考也算在 max_tokens 里，留足空间免得回复被截断
+        resp = _retry(lambda: client.messages.create(model=cfg.model, max_tokens=16000, system=system,
+                                                     messages=msgs, tools=spec, **extra))
         msgs.append({"role": "assistant", "content": [b.model_dump(exclude_none=True) for b in resp.content]})
         uses = [b for b in resp.content if b.type == "tool_use"]
         if not uses:
@@ -82,13 +90,15 @@ def _anthropic(cfg, system, history, tools, execute, on_tool) -> str:
     return "（工具调用次数过多，已停止）"
 
 
-def _openai(cfg, system, history, tools, execute, on_tool) -> str:
+def _openai(cfg, system, history, tools, execute, on_tool, effort="") -> str:
     import openai
     client = openai.OpenAI(api_key=cfg.key(), base_url=cfg.base_url or None)
     msgs = [{"role": "system", "content": system}] + [{"role": m["role"], "content": m["content"]} for m in history]
     spec = [{"type": "function", "function": t} for t in tools]
+    # OpenAI 的推理深度只有 low/medium/high，更高的两档按 high 发
+    extra = {"reasoning_effort": {"xhigh": "high", "max": "high"}.get(effort, effort)} if effort else {}
     for _ in range(MAX_STEPS):
-        resp = _retry(lambda: client.chat.completions.create(model=cfg.model, messages=msgs, tools=spec))
+        resp = _retry(lambda: client.chat.completions.create(model=cfg.model, messages=msgs, tools=spec, **extra))
         msg = resp.choices[0].message
         msgs.append(msg.model_dump(exclude_none=True))
         if not msg.tool_calls:

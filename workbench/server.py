@@ -186,11 +186,12 @@ def close_inbox(item_id: int):
 class ChatIn(BaseModel):
     text: str
     model: str | None = None
+    effort: str = ""
 
 
 @app.post("/api/chat")
 def chat(b: ChatIn):
-    return agent.chat(b.text, b.model)
+    return agent.chat(b.text, b.model, b.effort)
 
 
 @app.post("/api/models/refresh")

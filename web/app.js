@@ -615,7 +615,7 @@ async function send(text) {
   pending.className = "msg pending"; pending.textContent = "助手在处理";
   log.append(pending); log.scrollTop = log.scrollHeight;
   try {
-    const r = await api("/api/chat", { text, model: $("model").value });
+    const r = await api("/api/chat", { text, model: $("model").value, effort: $("effort").value });
     pending.replaceWith(msgEl({ role: "assistant", content: r.reply, tools: r.tools }));
   } catch (e) {
     pending.replaceWith(msgEl({ role: "assistant", content: `出错了：${e.message}` }));
@@ -632,6 +632,8 @@ $("input").addEventListener("keydown", (e) => {
 $("startBtn").onclick = () => send("开工");
 $("endBtn").onclick = () => send("收工");
 $("model").onchange = () => localStorage.setItem("model", $("model").value);
+$("effort").value = localStorage.getItem("effort") || "";
+$("effort").onchange = () => localStorage.setItem("effort", $("effort").value);
 $("refreshModels").onclick = async () => {
   const b = $("refreshModels"); b.disabled = true; b.textContent = "刷新中";
   try {
