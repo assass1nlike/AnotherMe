@@ -109,7 +109,7 @@ python -m venv .venv
 copy config.example.toml config.toml
 ```
 
-在 `config.toml` 里填好模型的 key 和服务器，然后双击 `start.bat`，或运行 `.venv\Scripts\python -m workbench`，浏览器会打开 `http://127.0.0.1:8765`。
+在 `config.toml` 里填好模型的 key 和服务器，然后双击 `start.bat`。它在独立窗口里打开 AnotherMe，不开命令行窗口；点窗口的叉只是缩到托盘，左键托盘图标重新打开，右键选“退出”才真正退出，退出前会先整理好记忆。再次双击 `start.bat` 会把已有窗口拿出来，不会开第二个。想用浏览器打开时运行 `.venv\Scripts\python -m workbench --browser`。运行日志在 `data/workbench.log`。
 
 服务器通过本机 `~/.ssh/config` 里的 Host 名连接，需要已经配好免密登录。
 
