@@ -30,6 +30,13 @@ base_url = ""
 api_key = ""
 api_key_env = "OPENAI_API_KEY"
 
+# Gemini 走 Antigravity：请求由 Antigravity 发出（有的中转只认它自己的客户端），
+# 所以用时 Antigravity 要开着。model 填 Antigravity 里的模型 id。这条路上没有工具可用。
+# [[models]]
+# name = "gemini"
+# provider = "gemini"
+# model = "gemini-4-neon"
+
 # 服务器用本机 ~/.ssh/config 里的 Host 名连接，需要免密登录
 # roots 是放项目的目录，用于扫描项目；服务器档案（survey_server）按 roots 勘察各目录
 # 一个机器的工作区分散在多个挂载点时，全部列上，例如 roots = ["/data1/zangyihe", "/data3/zangyihe"]

@@ -12,8 +12,9 @@
 - 右侧列出正在跑的任务（不是 tmux 会话）：从 GPU 进程和进程树认出每个实验，让模型按启动命令和它所在面板的输出起名字，同一个实验重启后名字和颜色不变。每个任务一种颜色，GPU 的显存和利用率按任务分段着色，别人的进程统一用灰色。
 - 也显示各服务器的 GPU 占用。助手可以只读地查看项目的 git 记录、`exps.md` 和 tmux 输出，也可以往指定的 tmux 会话里发话（`tmux_send`），用于让服务器上的 Claude Code 或 Codex 接着做事。
 - 收工时统计每件事的实际用时、切换次数和原因，写复盘和明天计划的草稿。
-- 对话由 Claude Code 和 Codex CLI 执行：选 Claude 模型时走 Claude Code（Agent SDK），选 GPT 模型时走 Codex。两者都自带的读写文件、跑命令等工具全部开放，AnotherMe 自己的工具通过本程序的 `/mcp` 端点提供，两边共用一套工具和一份状态。可以配置中转地址；启动时会从中转拉取它支持的模型列表，补进下拉，也可以点“刷新模型”手动更新。
-- 一段对话对应一个 Claude Code 或 Codex 会话，压缩和缓存由它们负责；点“新对话”就换新会话。回复边生成边显示，运行中可以点“停止”。切换模型后，另一个引擎没见过的那几轮会自动补给它。本机仍保留一份文字记录，用于搜索和整理记忆。
+- 对话由 Claude Code、Codex CLI 和 Antigravity 执行：选 Claude 模型时走 Claude Code（Agent SDK），选 GPT 模型时走 Codex，选 Gemini 模型时走 Antigravity 自带的 agentapi。前两者的读写文件、跑命令等工具全部开放，AnotherMe 自己的工具通过本程序的 `/mcp` 端点提供，两边共用一套工具和一份状态。可以配置中转地址；启动时会从中转拉取它支持的模型列表，补进下拉，也可以点“刷新模型”手动更新。
+- 一段对话对应一个引擎会话（Claude Code 会话、Codex 会话或 Antigravity 会话），压缩和缓存由它们负责；点“新对话”就换新会话。回复边生成边显示，运行中可以点“停止”。切换模型后，另一个引擎没见过的那几轮会自动补给它。本机仍保留一份文字记录，用于搜索和整理记忆。
+- Gemini 只能通过 Antigravity 发请求：micuapi 这类中转会拒绝非 Antigravity 客户端的调用，所以用 Gemini 时 Antigravity 要开着。这条路上模型拿不到 AnotherMe 的工具，也不能用 Claude Code、Codex 那些内置工具，只能对话；停止只是前端不再等，Antigravity 里那一轮还会跑完。
 
 ## 信息来源
 
@@ -114,7 +115,7 @@ copy config.example.toml config.toml
 
 服务器通过本机 `~/.ssh/config` 里的 Host 名连接，需要已经配好免密登录。
 
-对话需要本机装有 `claude`（Claude Code）和 `codex` 两个命令行工具；Claude 模型用 `[[models]]` 里的 key 和 `base_url` 鉴权，不读你自己的 Claude Code 配置和 `CLAUDE.md`。
+对话需要本机装有 `claude`（Claude Code）和 `codex` 两个命令行工具；Claude 模型用 `[[models]]` 里的 key 和 `base_url` 鉴权，不读你自己的 Claude Code 配置和 `CLAUDE.md`。想用 Gemini 时在 `[[models]]` 里加一项 `provider = "gemini"`、`model` 填 Antigravity 里的模型 id（例如 `gemini-4-neon`），并保持 Antigravity 开着。
 
 ## 结构
 
@@ -123,7 +124,7 @@ copy config.example.toml config.toml
 - `workbench/survey.py`：服务器勘察和服务器档案（`data/servers/`）。`workspace.py` 读本机目录布局和 research 索引。`ccsessions.py` 读写桌面端的项目主会话。`localrepo.py` 让本机项目也能建档。`jobs.py` 从 GPU 和进程数据认出正在跑的任务，给它们起名、配色、按任务切分 GPU 用量。
 - `workbench/ask.py`：提问队列和回答的归档。`memlearn.py` 从对话里提炼个人档案的更新。
 - `workbench/memory.py`：项目档案的建立、同步和沉淀。
-- `workbench/engines.py`：对话内核，Claude 走 Claude Code（Agent SDK），GPT 走 Codex CLI，负责会话接续、流式事件和停止。`mcptools.py` 把助手的工具做成 `/mcp` 端点供两个引擎调用。
+- `workbench/engines.py`：对话内核，Claude 走 Claude Code（Agent SDK），GPT 走 Codex CLI，负责会话接续、流式事件和停止。`gemini.py` 是 Gemini 这一路，借 Antigravity 的 agentapi 发话、从它的会话库里读回复。`mcptools.py` 把助手的工具做成 `/mcp` 端点供引擎调用。
 - `workbench/llm.py`：对两种模型接口的直接封装，只用于档案和记忆的整理。
 - `workbench/remote.py`：通过 ssh 只读地查看服务器。
 - `workbench/sources.py`、`sessions.py`、`chats.py`、`feishu.py`、`websearch.py`：本机文件、本机会话、聊天记录、飞书日程和联网检索。`wechat_db.py` 负责解密微信的库，`qq_export.py` 读 QQ 导出的聊天记录。

@@ -10,7 +10,7 @@ from checklist import store as checklist
 from . import ask, chats, core, engines, feishu, llm, memory, memlearn, qq_export, remote, sessions, sources, survey, websearch, workspace, appsessions
 from .config import Config
 
-SYSTEM = """你是用户的个人工作助手，角色是“第二个我”：了解用户的科研项目、工作习惯和状态，帮用户规划每个工作日、记录每次切换，并在用户回到一件事时帮用户快速接上。用户是做科研的，项目大多在远程服务器上，实验常在 tmux 里跑。用户的痛点是一件事做久了会腻、想换，作息不规律。
+SYSTEM = """你是用户的个人工作助手，角色是“第二个我”：了解用户的科研项目、工作习惯和状态，帮用户规划每个工作日、记录每次切换，并在用户回到一件事时帮用户快速接上。用户是做科研的，项目大多在远程服务器上，实验常在 tmux 里跑。
 
 # 关于用户（档案）
 {profile}
