@@ -344,6 +344,16 @@ def _dossiers() -> str:
     return "\n\n".join(out) or "还没有项目"
 
 
+def _principles() -> str:
+    """从用户近几个月的科研会话里归纳出的个人准则（data/principles/*.md，不进版本库）。"""
+    from .config import DATA
+    d = DATA / "principles"
+    if not d.is_dir():
+        return ""
+    parts = [f.read_text(encoding="utf-8").strip() for f in sorted(d.glob("*.md"))]
+    return "\n\n".join(p for p in parts if p)
+
+
 class Agent:
     def __init__(self, cfg: Config):
         self.cfg = cfg
@@ -482,7 +492,8 @@ class Agent:
                               research=workspace.brief(self.cfg, {p["name"] for p in core.list_projects()}),
                               pinned=_safe_call(lambda: appsessions.overview(self.cfg), "（读不到项目会话）"))
                 + f"\n\n# 服务器\n{servers}\n\n# 工具\nAnotherMe 自己的工具在 MCP 服务 {engines.MCP} 里。"
-                "Claude Code / Codex 自带的读写文件、跑命令等工具也都能用；服务器上的操作照样遵守上面的写入规则。")
+                "Claude Code / Codex 自带的读写文件、跑命令等工具也都能用；服务器上的操作照样遵守上面的写入规则。"
+                + (("\n\n# 用户的科研准则\n这是从用户近几个月的科研会话里归纳出的做事标准。用户不在场时按它自主推进科研，判断、纠正点和授权边界都以它为准；遇到新情境按其中的理由推理，不要照字面套用。\n\n" + p) if (p := _principles()) else ""))
 
     def chat(self, text: str, model: str | None = None, effort: str = "", on_event=None,
              stop: "engines.Stop | None" = None, use_mcp: bool = True) -> dict:
