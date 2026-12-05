@@ -375,9 +375,16 @@ async function renderServers(fresh = false) {
     const short = (p) => p.split("/").filter(Boolean).slice(-2).join("/");
     return `<div class="server"><div class="name">${esc(s.server)}<small>${busyN ? `${busyN}/${gpusData.length} 张卡在用` : `全部 ${gpusData.length} 张空闲`}</small></div>
       <div class="gpus" data-server="${esc(s.server)}" title="点击查看每张卡上的进程">${gpus}</div>
-      <div class="legend">底色是显存，中间细条是利用率 · <button class="link nvitop-open" data-server="${esc(s.server)}">明细</button></div></div>`;
+      <div class="legend">底色是显存，中间细条是利用率 · <button class="link nvitop-open" data-server="${esc(s.server)}">明细</button> · <button class="link disk-toggle" data-server="${esc(s.server)}">磁盘</button></div>
+      <div class="disk-section" data-server="${esc(s.server)}" style="display:none"><div class="disk-content"></div></div></div>`;
   }).join("");
   box.querySelectorAll("[data-server]").forEach((el) => (el.onclick = () => openNvitop(el.dataset.server)));
+  box.querySelectorAll(".disk-toggle").forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      toggleDisk(btn.dataset.server);
+    };
+  });
 }
 
 let gpuServer = null;
@@ -437,6 +444,93 @@ async function openNvitop(server) {
     $("gpuMeta").textContent = `读不到：${e.message}`;
   }
 }
+$("gpuRefresh").onclick = () => gpuServer && openNvitop(gpuServer);
+$("gpuClose").onclick = () => $("gpuDlg").close();
+
+// ---------- 磁盘用量 ----------
+
+const diskCache = {};
+let diskLastRefresh = {};
+
+async function toggleDisk(server) {
+  const section = document.querySelector(`.disk-section[data-server="${server}"]`);
+  if (!section) return;
+
+  const isHidden = section.style.display === "none";
+  if (isHidden) {
+    section.style.display = "block";
+    if (!diskCache[server]) {
+      await refreshDisk(server);
+    } else {
+      renderDisk(server, diskCache[server]);
+    }
+  } else {
+    section.style.display = "none";
+  }
+}
+
+async function refreshDisk(server) {
+  const now = Date.now();
+  const last = diskLastRefresh[server] || 0;
+  if (now - last < 60000 && diskCache[server]) {
+    return;
+  }
+
+  const section = document.querySelector(`.disk-section[data-server="${server}"]`);
+  const content = section?.querySelector(".disk-content");
+  if (!content) return;
+
+  content.innerHTML = `<p class="faint">读取中...</p>`;
+
+  try {
+    const data = await api(`/api/disk/${encodeURIComponent(server)}`);
+    diskCache[server] = data;
+    diskLastRefresh[server] = now;
+    renderDisk(server, data);
+  } catch (e) {
+    content.innerHTML = `<p class="err">${esc(e.message)}</p>`;
+  }
+}
+
+function renderDisk(server, data) {
+  const section = document.querySelector(`.disk-section[data-server="${server}"]`);
+  const content = section?.querySelector(".disk-content");
+  if (!content) return;
+
+  if (!data.ok) {
+    content.innerHTML = `<p class="err">${esc(data.error)}</p>`;
+    return;
+  }
+
+  const userRows = data.users.slice(0, 10).map(u =>
+    `<tr><td>${esc(u.user)}</td><td class="num">${u.size_gb}G</td></tr>`
+  ).join("");
+
+  const projRows = data.projects.slice(0, 15).map(p =>
+    `<tr><td>${esc(p.project)}</td><td class="num">${p.size_gb}G</td></tr>`
+  ).join("");
+
+  const ago = diskLastRefresh[server] ? Math.round((Date.now() - diskLastRefresh[server]) / 1000) : 0;
+  const ageText = ago < 5 ? "刚刚" : ago < 60 ? `${ago} 秒前` : `${Math.round(ago / 60)} 分钟前`;
+
+  content.innerHTML = `
+    <div class="disk-header">
+      <span class="faint">${ageText} · 数据盘</span>
+      <button class="link" onclick="refreshDisk('${esc(server)}')">刷新</button>
+    </div>
+    <div class="disk-tables">
+      <div class="disk-table">
+        <p class="disk-title">各用户占用</p>
+        <table class="disk-data">${userRows || '<tr><td class="faint" colspan="2">无数据</td></tr>'}</table>
+      </div>
+      <div class="disk-table">
+        <p class="disk-title">zangyihe 的项目</p>
+        <table class="disk-data">${projRows || '<tr><td class="faint" colspan="2">无数据</td></tr>'}</table>
+      </div>
+    </div>
+  `;
+}
+
 $("gpuRefresh").onclick = () => gpuServer && openNvitop(gpuServer);
 $("gpuClose").onclick = () => $("gpuDlg").close();
 

@@ -202,7 +202,21 @@ select { cursor: pointer; }
 .gpu .stack > div { flex: none; width: 100%; }
 .gpus + .legend { font-size: 12px; color: var(--faint); margin-top: 6px; }
 .legend .nvitop-open { font-size: inherit; color: var(--accent); }
+.legend .disk-toggle { font-size: inherit; color: var(--accent); }
 .server .err { color: var(--stuck); font-size: 13px; }
+
+/* 磁盘用量 */
+.disk-section { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.disk-content { font-size: 13px; }
+.disk-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.disk-tables { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.disk-title { font-weight: 600; margin-bottom: 6px; color: var(--muted); }
+.disk-data { width: 100%; border-collapse: collapse; }
+.disk-data td { padding: 3px 0; border-bottom: 1px solid var(--line); }
+.disk-data td:last-child { text-align: right; }
+.disk-data td.num { font-variant-numeric: tabular-nums; color: var(--muted); }
+.disk-data tr:last-child td { border-bottom: 0; }
+
 
 /* 对话框 */
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line2); border-radius: 12px; padding: 22px; width: min(440px, 92vw); }

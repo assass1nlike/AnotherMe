@@ -288,6 +288,56 @@ P=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null | tr -
 """
 
 
+def disk_usage(cfg: Config, server: str, max_age: float = 60) -> dict:
+    """磁盘用量：数据盘各用户占用，以及 zangyihe 的各项目占用。60s 缓存避免频繁 du。"""
+    cache_key = f"disk_{server}"
+    hit = _cache.get(cache_key)
+    if hit and time.time() - hit[0] < max_age:
+        return hit[1]
+
+    # 数据盘各用户占用（/data2、/data3）
+    user_cmd = (
+        "for d in /data2 /data3; do "
+        "[ -d \"$d\" ] && du -s --block-size=G \"$d\"/*/ 2>/dev/null | sort -rh | head -n 20; "
+        "done"
+    )
+    # zangyihe 的各项目占用
+    proj_cmd = (
+        "for d in /data2 /data3; do "
+        "[ -d \"$d/zangyihe\" ] && du -s --block-size=G \"$d/zangyihe\"/*/ 2>/dev/null | sort -rh | head -n 30; "
+        "done"
+    )
+
+    try:
+        user_out = run(cfg, server, user_cmd, timeout=120)
+        proj_out = run(cfg, server, proj_cmd, timeout=120)
+    except RemoteError as e:
+        res = {"server": server, "ok": False, "error": str(e), "checked": time.time()}
+        _cache[cache_key] = (time.time(), res)
+        return res
+
+    users, projects = [], []
+    for line in user_out.strip().splitlines():
+        parts = line.split(None, 1)
+        if len(parts) == 2 and parts[0].endswith("G"):
+            size_gb = int(parts[0][:-1])
+            path = parts[1].rstrip("/")
+            user = path.split("/")[-1]
+            users.append({"user": user, "size_gb": size_gb, "path": path})
+
+    for line in proj_out.strip().splitlines():
+        parts = line.split(None, 1)
+        if len(parts) == 2 and parts[0].endswith("G"):
+            size_gb = int(parts[0][:-1])
+            path = parts[1].rstrip("/")
+            proj = path.split("/")[-1]
+            projects.append({"project": proj, "size_gb": size_gb, "path": path})
+
+    res = {"server": server, "ok": True, "users": users, "projects": projects, "checked": time.time()}
+    _cache[cache_key] = (time.time(), res)
+    return res
+
+
 def gpu_detail(cfg: Config, server: str) -> dict:
     """每张卡的利用率、显存、温度，以及卡上每个进程的用户、显存、SM 占用、运行时长和命令。"""
     out = run(cfg, server, GPU_DETAIL, timeout=60)

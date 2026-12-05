@@ -348,6 +348,16 @@ def servers(fresh: bool = False):
     return [_server_jobs(s, fresh) for s in cfg.servers]
 
 
+@app.get("/api/disk/{name}")
+def disk_usage(name: str):
+    """读取服务器磁盘用量，60s 缓存。"""
+    try:
+        d = remote.disk_usage(cfg, name)
+    except remote.RemoteError as e:
+        raise core.Error(str(e))
+    return d
+
+
 @app.get("/api/days")
 def days():
     return core.recent_days(14)
