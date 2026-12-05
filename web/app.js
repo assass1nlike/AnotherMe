@@ -201,6 +201,9 @@ function renderInbox() {
 }
 
 async function renderAsks() {
+  // 有输入焦点或已有内容时跳过，避免清掉用户正在填写的答案
+  if ($("asks").contains(document.activeElement)) return;
+  if ([...$("asks").querySelectorAll("input")].some(i => i.value.trim())) return;
   let d;
   try { d = await api("/api/questions"); } catch { return; }
   const box = $("askBlock"), ul = $("asks");
@@ -378,6 +381,7 @@ async function renderServers(fresh = false) {
 }
 
 let gpuServer = null;
+const gpuCache = {};
 const gb = (mib) => (mib >= 1024 ? `${(mib / 1024).toFixed(1)}G` : `${mib}M`);
 function shortCmd(c) {
   // 去掉解释器路径，只留脚本和前几个参数
@@ -411,15 +415,25 @@ function renderGpus(r) {
 async function openNvitop(server) {
   gpuServer = server;
   $("gpuTitle").textContent = `${server} · GPU`;
-  $("gpuMeta").textContent = "读取中";
   if (!$("gpuDlg").open) $("gpuDlg").showModal();
+  // 先显示缓存，再后台刷新
+  if (gpuCache[server]) {
+    const c = gpuCache[server];
+    $("gpuView").innerHTML = renderGpus(c.data);
+    $("gpuMeta").textContent = `${c.ts} 的快照（${c.age}前）· 彩色是你的任务，灰字是别人的进程`;
+  } else {
+    $("gpuView").innerHTML = "";
+    $("gpuMeta").textContent = "读取中";
+  }
   try {
     const r = await api(`/api/gpus/${encodeURIComponent(server)}`);
     if (gpuServer !== server) return;
+    gpuCache[server] = { data: r, ts: r.ts, age: "0 秒" };
     $("gpuView").innerHTML = renderGpus(r);
     $("gpuMeta").textContent = `${r.ts} 的快照 · 彩色是你的任务，灰字是别人的进程`;
   } catch (e) {
-    $("gpuView").innerHTML = "";
+    if (gpuServer !== server) return;
+    if (!gpuCache[server]) $("gpuView").innerHTML = "";
     $("gpuMeta").textContent = `读不到：${e.message}`;
   }
 }
