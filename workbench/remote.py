@@ -295,45 +295,54 @@ def disk_usage(cfg: Config, server: str, max_age: float = 60) -> dict:
     if hit and time.time() - hit[0] < max_age:
         return hit[1]
 
-    # 数据盘各用户占用（/data2、/data3）
-    user_cmd = (
+    # 两条 du 合成一次 SSH，外层 timeout 兜底，宁可截断也不挂死
+    cmd = (
+        "echo '##users'; "
         "for d in /data2 /data3; do "
-        "[ -d \"$d\" ] && du -s --block-size=G \"$d\"/*/ 2>/dev/null | sort -rh | head -n 20; "
-        "done"
-    )
-    # zangyihe 的各项目占用
-    proj_cmd = (
-        "for d in /data2 /data3; do "
-        "[ -d \"$d/zangyihe\" ] && du -s --block-size=G \"$d/zangyihe\"/*/ 2>/dev/null | sort -rh | head -n 30; "
+        "  [ -d \"$d\" ] && timeout 40 du --max-depth=1 --block-size=G \"$d\" 2>/dev/null"
+        "  | grep -v \"^[0-9]*G\\s*${d}$\" | sort -rh | head -n 20; "
+        "done; "
+        "echo '##projects'; "
+        "for d in /data2/zangyihe /data3/zangyihe; do "
+        "  [ -d \"$d\" ] && timeout 40 du --max-depth=1 --block-size=G \"$d\" 2>/dev/null"
+        "  | grep -v \"^[0-9]*G\\s*${d}$\" | sort -rh | head -n 30; "
         "done"
     )
 
     try:
-        user_out = run(cfg, server, user_cmd, timeout=120)
-        proj_out = run(cfg, server, proj_cmd, timeout=120)
+        out = run(cfg, server, cmd, timeout=150)
     except RemoteError as e:
         res = {"server": server, "ok": False, "error": str(e), "checked": time.time()}
         _cache[cache_key] = (time.time(), res)
         return res
 
-    users, projects = [], []
-    for line in user_out.strip().splitlines():
+    sections = {"users": [], "projects": []}
+    section = None
+    for line in out.splitlines():
+        if line == "##users":
+            section = "users"
+            continue
+        if line == "##projects":
+            section = "projects"
+            continue
+        if section is None:
+            continue
         parts = line.split(None, 1)
         if len(parts) == 2 and parts[0].endswith("G"):
-            size_gb = int(parts[0][:-1])
+            try:
+                size_gb = int(parts[0][:-1])
+            except ValueError:
+                continue
             path = parts[1].rstrip("/")
-            user = path.split("/")[-1]
-            users.append({"user": user, "size_gb": size_gb, "path": path})
+            label = path.split("/")[-1]
+            if section == "users":
+                sections["users"].append({"user": label, "size_gb": size_gb, "path": path})
+            else:
+                sections["projects"].append({"project": label, "size_gb": size_gb, "path": path})
 
-    for line in proj_out.strip().splitlines():
-        parts = line.split(None, 1)
-        if len(parts) == 2 and parts[0].endswith("G"):
-            size_gb = int(parts[0][:-1])
-            path = parts[1].rstrip("/")
-            proj = path.split("/")[-1]
-            projects.append({"project": proj, "size_gb": size_gb, "path": path})
-
-    res = {"server": server, "ok": True, "users": users, "projects": projects, "checked": time.time()}
+    res = {"server": server, "ok": True,
+           "users": sections["users"], "projects": sections["projects"],
+           "checked": time.time()}
     _cache[cache_key] = (time.time(), res)
     return res
 
