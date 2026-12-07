@@ -16,6 +16,15 @@ agent = Agent(cfg)
 app = FastAPI(title="AnotherMe")
 WEB = config.ROOT / "web"
 app.mount("/static", StaticFiles(directory=WEB), name="static")
+
+
+@app.middleware("http")
+async def _no_cache_static(request: Request, call_next):
+    """窗口会缓存页面脚本，改了前端却还跑旧代码，静态文件一律不缓存。"""
+    resp = await call_next(request)
+    if request.url.path.startswith("/static/"):
+        resp.headers["Cache-Control"] = "no-store"
+    return resp
 mcptools.mount(app, agent)  # 引擎通过 /mcp 调 AnotherMe 的工具
 _running: dict = {}  # 正在跑的那一轮的 Stop，供停止按钮用
 
