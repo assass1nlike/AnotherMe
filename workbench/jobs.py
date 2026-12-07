@@ -225,12 +225,14 @@ def group(cfg: Config, server: str, raw: dict) -> dict:
         used = g["mem"] or sum(s["mem"] for s in own) or 1
         total_sm = sum(s["sm"] or 0 for s in own)
         out = []
+        # 利用率条的总高度要等于整卡的实际利用率，各段只负责在其中分配
+        util_total = (g["util"] or 0) / 100
         for s in own:
             frac_mem = s["mem"] / used
             frac_sm = (s["sm"] or 0) / total_sm if total_sm else frac_mem
             out.append({"task": s["task"], "color": tasks[s["task"]]["color"] if s["task"] else OTHER,
                         "mem_gb": round(s["mem"] / 1024, 1), "mem_frac": round(frac_mem, 3),
-                        "util_frac": round(frac_sm, 3)})
+                        "util_frac": round(frac_sm * util_total, 3)})
         unattr = max(0, g["mem"] - sum(s["mem"] for s in own))
         if unattr > 100:
             out.append({"task": None, "color": OTHER, "mem_gb": round(unattr / 1024, 1),

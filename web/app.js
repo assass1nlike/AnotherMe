@@ -362,7 +362,7 @@ async function renderServers(fresh = false) {
     // 占着显存但没在算（比如别人的 vLLM 挂着）也算在用，不然会显示成空卡
     const inUse = (g) => g.util > 10 || g.mem > g.total * 0.05;
     const busyN = gpusData.filter(inUse).length;
-    const segsOf = (g) => (g.segs && g.segs.length ? g.segs : [{ color: "var(--faint)", mem_frac: g.mem / g.total, util_frac: 1 }]);
+    const segsOf = (g) => (g.segs && g.segs.length ? g.segs : [{ color: "var(--faint)", mem_frac: g.mem / g.total, util_frac: (g.util || 0) / 100 }]);
     const gpus = gpusData.map((g) => {
       const memBars = segsOf(g).map((x) =>
         `<div style="background:${x.color};opacity:.55;height:${(x.mem_frac * (g.mem / g.total)) * 100}%"></div>`).join("");
