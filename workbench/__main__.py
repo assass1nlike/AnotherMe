@@ -115,14 +115,38 @@ def run_browser(port: int):
     uvicorn.run("workbench.server:app", host="127.0.0.1", port=port)
 
 
+def _dpi_scale() -> float:
+    """声明按显示器 DPI 渲染，并返回缩放比例。
+
+    不声明的话 Windows 会把整个窗口当位图放大（200% 缩放下界面就发虚），
+    声明之后 WebView2 按物理像素渲染，字和线条是原生分辨率。
+    """
+    if sys.platform != "win32":
+        return 1.0
+    import ctypes
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)  # per-monitor aware
+    except OSError:
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except OSError:
+            return 1.0
+    try:
+        return max(1.0, ctypes.windll.user32.GetDpiForSystem() / 96.0)
+    except OSError:
+        return 1.0
+
+
 def run_app(port: int):
     import pystray
     import webview
 
+    _dpi_scale()  # 只做声明，尺寸换算交给 pywebview
     svc = Service(port)
     svc.start()
     url = f"http://127.0.0.1:{port}"
     state = {"quitting": False}
+    # pywebview 自己按 DPI 换算尺寸，这里给逻辑尺寸即可
     win = webview.create_window(TITLE, url, width=1360, height=860, min_size=(900, 600))
 
     def show(*_):
