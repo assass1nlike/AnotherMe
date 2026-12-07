@@ -209,6 +209,11 @@ select { cursor: pointer; }
 .disk-section { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .disk-content { font-size: 13px; }
 .disk-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.disk-block + .disk-block { margin-top: 14px; }
+.disk-cap { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; margin-bottom: 4px; }
+.disk-cap .faint { font-weight: 400; }
+.disk-bar { height: 4px; background: var(--raise); border-radius: 2px; overflow: hidden; margin-bottom: 8px; }
+.disk-bar > span { display: block; height: 100%; background: var(--accent); }
 .disk-tables { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .disk-title { font-weight: 600; margin-bottom: 6px; color: var(--muted); }
 .disk-data { width: 100%; border-collapse: collapse; }

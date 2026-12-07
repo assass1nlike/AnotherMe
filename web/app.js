@@ -472,63 +472,65 @@ async function toggleDisk(server) {
 async function refreshDisk(server) {
   const now = Date.now();
   const last = diskLastRefresh[server] || 0;
-  if (now - last < 60000 && diskCache[server]) {
-    return;
-  }
+  if (now - last < 30000 && diskCache[server]) return;
 
-  const section = document.querySelector(`.disk-section[data-server="${server}"]`);
-  const content = section?.querySelector(".disk-content");
+  const content = document.querySelector(`.disk-section[data-server="${server}"] .disk-content`);
   if (!content) return;
-
-  content.innerHTML = `<p class="faint">读取中...</p>`;
+  // 有旧数据就留着，只在页眉标“更新中”，不闪成空白
+  if (diskCache[server]) renderDisk(server, diskCache[server], true);
+  else content.innerHTML = `<p class="faint">读取中...</p>`;
 
   try {
     const data = await api(`/api/disk/${encodeURIComponent(server)}`);
     diskCache[server] = data;
     diskLastRefresh[server] = now;
     renderDisk(server, data);
+    if (data.pending) setTimeout(() => { diskLastRefresh[server] = 0; refreshDisk(server); }, 15000);
   } catch (e) {
-    content.innerHTML = `<p class="err">${esc(e.message)}</p>`;
+    if (!diskCache[server]) content.innerHTML = `<p class="err">${esc(e.message)}</p>`;
   }
 }
 
-function renderDisk(server, data) {
-  const section = document.querySelector(`.disk-section[data-server="${server}"]`);
-  const content = section?.querySelector(".disk-content");
+function renderDisk(server, data, refreshing = false) {
+  const content = document.querySelector(`.disk-section[data-server="${server}"] .disk-content`);
   if (!content) return;
 
   if (!data.ok) {
     content.innerHTML = `<p class="err">${esc(data.error)}</p>`;
     return;
   }
+  const ts = data.checked ? new Date(data.checked * 1000) : null;
+  const hm = ts ? `${String(ts.getHours()).padStart(2, "0")}:${String(ts.getMinutes()).padStart(2, "0")}` : "";
+  const head = `<div class="disk-header"><span class="faint">${
+    data.pending ? "采集进行中（大盘可能要几十分钟），已有结果会自动显示" : `快照 ${hm}${refreshing ? "，更新中" : ""}`}</span>
+    <button class="link" onclick="refreshDisk('${esc(server)}')">刷新</button></div>`;
 
-  const userRows = data.users.slice(0, 10).map(u =>
-    `<tr><td>${esc(u.user)}</td><td class="num">${u.size_gb}G</td></tr>`
-  ).join("");
+  if (data.pending && !data.disks?.some((d) => d.users.length || d.projects.length)) {
+    content.innerHTML = head;
+    return;
+  }
 
-  const projRows = data.projects.slice(0, 15).map(p =>
-    `<tr><td>${esc(p.project)}</td><td class="num">${p.size_gb}G</td></tr>`
-  ).join("");
+  const blocks = (data.disks || []).map((d) => {
+    const pct = d.total_gb ? Math.round((d.used_gb / d.total_gb) * 100) : 0;
+    const cap = d.total_gb != null
+      ? `${d.used_gb} / ${d.total_gb} G（${pct}%，剩 ${d.free_gb} G）`
+      : "容量未知";
+    const userRows = d.users.map((u) =>
+      `<tr><td>${esc(u.user)}</td><td class="num">${u.size_gb}G</td></tr>`).join("");
+    const projRows = d.projects.map((p) =>
+      `<tr><td>${esc(p.project)}</td><td class="num">${p.size_gb}G</td></tr>`).join("");
+    return `<div class="disk-block">
+      <div class="disk-cap"><span>${esc(d.mount)}</span><span class="faint">${cap}</span></div>
+      <div class="disk-bar"><span style="width:${Math.min(pct, 100)}%"></span></div>
+      <div class="disk-tables">
+        <div class="disk-table"><p class="disk-title">各用户占用</p>
+          <table class="disk-data">${userRows || '<tr><td class="faint" colspan="2">无数据</td></tr>'}</table></div>
+        <div class="disk-table"><p class="disk-title">我的项目</p>
+          <table class="disk-data">${projRows || '<tr><td class="faint" colspan="2">无数据</td></tr>'}</table></div>
+      </div></div>`;
+  }).join("");
 
-  const ago = diskLastRefresh[server] ? Math.round((Date.now() - diskLastRefresh[server]) / 1000) : 0;
-  const ageText = ago < 5 ? "刚刚" : ago < 60 ? `${ago} 秒前` : `${Math.round(ago / 60)} 分钟前`;
-
-  content.innerHTML = `
-    <div class="disk-header">
-      <span class="faint">${ageText} · 数据盘</span>
-      <button class="link" onclick="refreshDisk('${esc(server)}')">刷新</button>
-    </div>
-    <div class="disk-tables">
-      <div class="disk-table">
-        <p class="disk-title">各用户占用</p>
-        <table class="disk-data">${userRows || '<tr><td class="faint" colspan="2">无数据</td></tr>'}</table>
-      </div>
-      <div class="disk-table">
-        <p class="disk-title">zangyihe 的项目</p>
-        <table class="disk-data">${projRows || '<tr><td class="faint" colspan="2">无数据</td></tr>'}</table>
-      </div>
-    </div>
-  `;
+  content.innerHTML = head + blocks;
 }
 
 $("gpuRefresh").onclick = () => gpuServer && openNvitop(gpuServer);

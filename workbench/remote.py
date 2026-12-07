@@ -1,6 +1,7 @@
 """通过本机 ssh 只读地查看服务器：GPU、tmux 会话、项目的 git 记录和实验记录。"""
 
 import json
+import posixpath
 import shlex
 import subprocess
 import sys
@@ -289,60 +290,119 @@ P=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null | tr -
 
 
 def disk_usage(cfg: Config, server: str, max_age: float = 60) -> dict:
-    """磁盘用量：数据盘各用户占用，以及 zangyihe 的各项目占用。60s 缓存避免频繁 du。"""
+    """每个数据盘的容量、各用户占用，以及我自己在各盘上的项目占用。
+
+    盘从该服务器配置的 roots 推出来（/data1/zangyihe → /data1），换机器不用改代码。
+    大盘上 du 要跑几分钟，所以采集在服务器后台做、结果存成快照文件，
+    这个接口只读快照，永远秒回；快照超过 6 小时才在后台补一次新的，数据变化慢，不频繁扫盘。
+    """
     cache_key = f"disk_{server}"
     hit = _cache.get(cache_key)
     if hit and time.time() - hit[0] < max_age:
         return hit[1]
 
-    # 两条 du 合成一次 SSH，外层 timeout 兜底，宁可截断也不挂死
-    cmd = (
-        "echo '##users'; "
-        "for d in /data2 /data3; do "
-        "  [ -d \"$d\" ] && timeout 40 du --max-depth=1 --block-size=G \"$d\" 2>/dev/null"
-        "  | grep -v \"^[0-9]*G\\s*${d}$\" | sort -rh | head -n 20; "
-        "done; "
-        "echo '##projects'; "
-        "for d in /data2/zangyihe /data3/zangyihe; do "
-        "  [ -d \"$d\" ] && timeout 40 du --max-depth=1 --block-size=G \"$d\" 2>/dev/null"
-        "  | grep -v \"^[0-9]*G\\s*${d}$\" | sort -rh | head -n 30; "
-        "done"
-    )
+    me = cfg.server(server).roots
+    disks = sorted({posixpath.dirname(r.rstrip("/")) for r in me})  # 远端是 Linux 路径，不能用 Path
+    if not disks:
+        return {"server": server, "ok": False, "error": "这台服务器没配 roots", "disks": []}
 
+    # 每块盘并行扫，各自写到临时文件，再按段汇总，避免串行等四遍
+    # 大盘上 du 很吃 IO，降到最低优先级
+    lines = ['low_du() { nice -n 19 ionice -c 3 du -x --max-depth=1 --block-size=M "$1"; }',
+             "echo '##df'",
+             "df --output=target,size,used,avail -BM " + " ".join(f'"{d}"' for d in disks + me) + " 2>/dev/null"]
+    for i, d in enumerate(disks):
+        lines.append(f'low_du "{d}" > $DIR/u{i}.txt 2>/dev/null &')
+    for i, r in enumerate(me):
+        lines.append(f'low_du "{r}" > $DIR/p{i}.txt 2>/dev/null &')
+    lines += ["wait", "echo '##users'", "cat $DIR/u*.txt", "echo '##projects'", "cat $DIR/p*.txt"]
+
+    cmd = f"""DIR=/tmp/anotherme-disk
+mkdir -p $DIR
+rm -f $DIR/u*.txt $DIR/p*.txt
+cat > $DIR/run.sh <<'EOS'
+DIR=/tmp/anotherme-disk
+{chr(10).join(lines)}
+EOS
+if [ -f $DIR/data ]; then age=$(( $(date +%s) - $(stat -c %Y $DIR/data) )); else age=999999; fi
+if [ $age -gt 21600 ]; then
+  # ssh 会话结束后直接丢到后台的进程会被杀掉，放 tmux 里跑；会话名本身就是锁
+  if ! tmux has-session -t anotherme-disk 2>/dev/null; then
+    tmux new-session -d -s anotherme-disk 'cd /tmp/anotherme-disk && bash run.sh > data.tmp 2>&1 && mv -f data.tmp data'
+  fi
+fi
+if [ -f $DIR/data ]; then echo '##meta'; stat -c %Y $DIR/data; cat $DIR/data; else echo '##meta'; echo 0; fi
+"""
     try:
-        out = run(cfg, server, cmd, timeout=150)
+        out = run(cfg, server, cmd, timeout=60)
     except RemoteError as e:
-        res = {"server": server, "ok": False, "error": str(e), "checked": time.time()}
+        res = {"server": server, "ok": False, "error": str(e), "disks": []}
         _cache[cache_key] = (time.time(), res)
         return res
 
-    sections = {"users": [], "projects": []}
-    section = None
-    for line in out.splitlines():
-        if line == "##users":
-            section = "users"
-            continue
-        if line == "##projects":
-            section = "projects"
-            continue
-        if section is None:
-            continue
-        parts = line.split(None, 1)
-        if len(parts) == 2 and parts[0].endswith("G"):
-            try:
-                size_gb = int(parts[0][:-1])
-            except ValueError:
-                continue
-            path = parts[1].rstrip("/")
-            label = path.split("/")[-1]
-            if section == "users":
-                sections["users"].append({"user": label, "size_gb": size_gb, "path": path})
-            else:
-                sections["projects"].append({"project": label, "size_gb": size_gb, "path": path})
+    def mb(v: str) -> int | None:
+        """df/du 带单位后缀的数值（7266783M、12G），统一换成整数 MB。"""
+        v = v.strip()
+        mul = 1
+        if v.endswith("M"):
+            v = v[:-1]
+        elif v.endswith("G"):
+            v, mul = v[:-1], 1024
+        try:
+            return int(float(v) * mul)
+        except ValueError:
+            return None
 
-    res = {"server": server, "ok": True,
-           "users": sections["users"], "projects": sections["projects"],
-           "checked": time.time()}
+    cap, per_disk = {}, {d: {"users": [], "projects": []} for d in disks}
+    section, snap = None, 0
+    for line in out.splitlines():
+        if line.startswith("##"):
+            section = line[2:].strip()
+            continue
+        if section == "meta":
+            if line.strip().isdigit():
+                snap = int(line.strip())
+            continue
+        if section == "df":
+            # target size used avail（单位 M）
+            f = line.split()
+            if len(f) >= 4 and mb(f[1]) is not None:
+                total, used, free = mb(f[1]), mb(f[2]), mb(f[3])
+                cap[f[0]] = {"total_gb": round(total / 1024, 1),
+                             "used_gb": round(used / 1024, 1),
+                             "free_gb": round(free / 1024, 1)}
+            continue
+        f = line.split(None, 1)
+        if len(f) != 2 or mb(f[0]) is None:
+            continue
+        path = f[1].rstrip("/")
+        if path in disks or path in me:  # du 给出的目录自己的合计，容量另有 df
+            continue
+        size = round(mb(f[0]) / 1024, 1)
+
+        def child_of(parents):
+            """path 是否是某个 parent 的直接子目录，是则返回 (parent, 子目录名)。"""
+            for p in parents:
+                if path.startswith(p + "/"):
+                    name = path[len(p) + 1:]
+                    if "/" not in name:
+                        return p, name
+            return None, None
+
+        if section == "users":
+            disk, name = child_of(disks)
+            if disk:
+                per_disk[disk]["users"].append({"user": name, "size_gb": size})
+        elif section == "projects":
+            root, name = child_of(me)
+            if root:
+                disk = posixpath.dirname(root)
+                per_disk[disk]["projects"].append({"project": name, "size_gb": size})
+
+    res = {"server": server, "ok": True, "checked": snap or time.time(),
+           "pending": snap == 0,  # 服务器上第一次采集还没跑完
+           "disks": [{"mount": d, **cap.get(d, {}), "users": per_disk[d]["users"],
+                      "projects": per_disk[d]["projects"]} for d in disks]}
     _cache[cache_key] = (time.time(), res)
     return res
 
