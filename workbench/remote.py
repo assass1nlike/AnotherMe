@@ -19,18 +19,47 @@ class RemoteError(Exception):
     pass
 
 
+# 服务器偶尔会主动断开（负载高或 sshd 限流），这些报错值得再试一次
+TRANSIENT = ("connection closed", "connection reset", "kex_exchange", "banner exchange",
+             "broken pipe", "connection timed out", "connection refused")
+
+
+def _log_fail(msg: str):
+    """断连记到日志，事后能看频率和当时的情况。"""
+    try:
+        from .config import DATA
+        DATA.mkdir(parents=True, exist_ok=True)
+        with open(DATA / "workbench.log", "a", encoding="utf-8") as f:
+            f.write(f"[ssh] {datetime.now():%Y-%m-%d %H:%M:%S} {msg}\n")
+    except OSError:
+        pass
+
+
 def run(cfg: Config, server: str, cmd: str, timeout: int = 40, stdin: bytes | None = None) -> str:
     host = cfg.server(server).host
-    try:
-        p = subprocess.run(
-            [cfg.ssh, "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", host, cmd],
-            input=stdin, capture_output=True, timeout=timeout, creationflags=NO_WINDOW)
-    except subprocess.TimeoutExpired:
-        raise RemoteError(f"{server} 连接超时")
-    out = p.stdout.decode("utf-8", "replace")
-    if p.returncode == 255:
-        raise RemoteError(f"{server} 连接失败：{p.stderr.decode('utf-8', 'replace').strip()[:200]}")
-    return out
+    args = [cfg.ssh, "-o", "BatchMode=yes", "-o", "ConnectTimeout=15",
+            "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", host, cmd]
+    err = ""
+    for attempt in (1, 2):
+        try:
+            p = subprocess.run(args, input=stdin, capture_output=True, timeout=timeout,
+                               creationflags=NO_WINDOW)
+        except subprocess.TimeoutExpired:
+            err = f"{server} 连接超时"
+        else:
+            out = p.stdout.decode("utf-8", "replace")
+            if p.returncode != 255:
+                if attempt == 2:
+                    _log_fail(f"{server} 重试后成功：{err}")
+                return out
+            err = f"{server} 连接失败：{p.stderr.decode('utf-8', 'replace').strip()[:200]}"
+        transient = any(k in err.lower() for k in TRANSIENT)
+        if attempt == 1 and transient:
+            time.sleep(1.5)
+            continue
+        _log_fail(err)
+        raise RemoteError(err)
+    raise RemoteError(err)
 
 
 SEP = "\x1e"
