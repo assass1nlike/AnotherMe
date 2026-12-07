@@ -335,28 +335,35 @@ def disk_usage(cfg: Config, server: str, max_age: float = 60) -> dict:
     if not disks:
         return {"server": server, "ok": False, "error": "这台服务器没配 roots", "disks": []}
 
-    # 大盘上 du 很吃 IO：降到最低优先级，拆成小任务并行（最多 4 个），边算边写快照。
-    # 先算我的各个项目（最关心的），再算其他用户；自己的目录由项目加和得出，不重复全量扫。
+    # 大盘上 du 很吃 IO：降到最低优先级，拆成小任务并行（每路最多 3 个），边算边写。
+    # 项目和"其他用户"两路同时跑，各写各的文件，一个慢目录不会堵住另一边。
     skip = " ".join(f'[ "$u" = "{r.rstrip("/")}/" ] && continue;' for r in me)
+    proj = []
+    for r in me:
+        proj += [f'for p in "{r}"/*/; do',
+                 '  [ -d "$p" ] && { low_du_s "$p" >> p.txt 2>/dev/null & '
+                 'while [ $(jobs -r | wc -l) -ge 3 ]; do sleep 2; done; }',
+                 'done', 'wait']
+    users = []
+    for d in disks:
+        users += [f'for u in "{d}"/*/; do',
+                  f'  {skip}',
+                  '  [ -d "$u" ] && { low_du_s "$u" >> u.txt 2>/dev/null & '
+                  'while [ $(jobs -r | wc -l) -ge 3 ]; do sleep 2; done; }',
+                  'done', 'wait']
     script = [
         'low_du_s() { nice -n 19 ionice -c 3 du -x -s --block-size=M "$1"; }',
-        "echo '##df' > data.tmp",
-        "df --output=target,size,used,avail -BM " + " ".join(f'"{x}"' for x in disks + me) + " >> data.tmp 2>/dev/null",
-        "echo '##projects' >> data.tmp",
+        "echo '##df' > df.txt",
+        "df --output=target,size,used,avail -BM " + " ".join(f'"{x}"' for x in disks + me) + " >> df.txt 2>/dev/null",
+        ": > p.txt", ": > u.txt",
     ]
-    for r in me:
-        script += [f'for p in "{r}"/*/; do',
-                   '  [ -d "$p" ] && { low_du_s "$p" >> data.tmp 2>/dev/null & '
-                   'while [ $(jobs -r | wc -l) -ge 4 ]; do sleep 2; done; }',
-                   'done']
-    script += ["wait", "echo '##users' >> data.tmp"]
-    for d in disks:
-        script += [f'for u in "{d}"/*/; do',
-                   f'  {skip}',
-                   '  [ -d "$u" ] && { low_du_s "$u" >> data.tmp 2>/dev/null & '
-                   'while [ $(jobs -r | wc -l) -ge 4 ]; do sleep 2; done; }',
-                   'done']
-    script += ["wait", "mv -f data.tmp data"]
+    script += ["( " + chr(10).join(proj) + " ) &"]
+    script += ["( " + chr(10).join(users) + " ) &"]
+    script += ["wait",
+               "cat df.txt > data.tmp",
+               "echo '##projects' >> data.tmp", "cat p.txt >> data.tmp",
+               "echo '##users' >> data.tmp", "cat u.txt >> data.tmp",
+               "mv -f data.tmp data"]
 
     # 脚本只在要开新采集时写，避免覆盖正在运行的那一份
     cmd = f"""DIR=/tmp/anotherme-disk
@@ -369,8 +376,15 @@ EOS
   tmux new-session -d -s anotherme-disk 'cd /tmp/anotherme-disk && bash run.sh'
 fi
 if [ -f $DIR/data ]; then echo '##meta'; stat -c %Y $DIR/data; echo 1; cat $DIR/data
-elif [ -f $DIR/data.tmp ]; then echo '##meta'; stat -c %Y $DIR/data.tmp; echo 0; cat $DIR/data.tmp
-else echo '##meta'; echo 0; echo 0; fi
+else
+  echo '##meta'
+  stamp=$(stat -c %Y $DIR/df.txt $DIR/p.txt $DIR/u.txt 2>/dev/null | sort -n | tail -1)
+  echo ${{stamp:-0}}
+  echo 0
+  echo '##df'; cat $DIR/df.txt 2>/dev/null
+  echo '##projects'; cat $DIR/p.txt 2>/dev/null
+  echo '##users'; cat $DIR/u.txt 2>/dev/null
+fi
 """
     try:
         out = run(cfg, server, cmd, timeout=60)
