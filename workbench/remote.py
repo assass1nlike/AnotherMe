@@ -306,32 +306,42 @@ def disk_usage(cfg: Config, server: str, max_age: float = 60) -> dict:
     if not disks:
         return {"server": server, "ok": False, "error": "这台服务器没配 roots", "disks": []}
 
-    # 每块盘并行扫，各自写到临时文件，再按段汇总，避免串行等四遍
-    # 大盘上 du 很吃 IO，降到最低优先级
-    lines = ['low_du() { nice -n 19 ionice -c 3 du -x --max-depth=1 --block-size=M "$1"; }',
-             "echo '##df'",
-             "df --output=target,size,used,avail -BM " + " ".join(f'"{d}"' for d in disks + me) + " 2>/dev/null"]
-    for i, d in enumerate(disks):
-        lines.append(f'low_du "{d}" > $DIR/u{i}.txt 2>/dev/null &')
-    for i, r in enumerate(me):
-        lines.append(f'low_du "{r}" > $DIR/p{i}.txt 2>/dev/null &')
-    lines += ["wait", "echo '##users'", "cat $DIR/u*.txt", "echo '##projects'", "cat $DIR/p*.txt"]
+    # 大盘上 du 很吃 IO：降到最低优先级，拆成小任务并行（最多 4 个），边算边写快照。
+    # 先算我的各个项目（最关心的），再算其他用户；自己的目录由项目加和得出，不重复全量扫。
+    skip = " ".join(f'[ "$u" = "{r.rstrip("/")}/" ] && continue;' for r in me)
+    script = [
+        'low_du_s() { nice -n 19 ionice -c 3 du -x -s --block-size=M "$1"; }',
+        "echo '##df' > data.tmp",
+        "df --output=target,size,used,avail -BM " + " ".join(f'"{x}"' for x in disks + me) + " >> data.tmp 2>/dev/null",
+        "echo '##projects' >> data.tmp",
+    ]
+    for r in me:
+        script += [f'for p in "{r}"/*/; do',
+                   '  [ -d "$p" ] && { low_du_s "$p" >> data.tmp 2>/dev/null & '
+                   'while [ $(jobs -r | wc -l) -ge 4 ]; do sleep 2; done; }',
+                   'done']
+    script += ["wait", "echo '##users' >> data.tmp"]
+    for d in disks:
+        script += [f'for u in "{d}"/*/; do',
+                   f'  {skip}',
+                   '  [ -d "$u" ] && { low_du_s "$u" >> data.tmp 2>/dev/null & '
+                   'while [ $(jobs -r | wc -l) -ge 4 ]; do sleep 2; done; }',
+                   'done']
+    script += ["wait", "mv -f data.tmp data"]
 
+    # 脚本只在要开新采集时写，避免覆盖正在运行的那一份
     cmd = f"""DIR=/tmp/anotherme-disk
 mkdir -p $DIR
-rm -f $DIR/u*.txt $DIR/p*.txt
-cat > $DIR/run.sh <<'EOS'
-DIR=/tmp/anotherme-disk
-{chr(10).join(lines)}
-EOS
 if [ -f $DIR/data ]; then age=$(( $(date +%s) - $(stat -c %Y $DIR/data) )); else age=999999; fi
-if [ $age -gt 21600 ]; then
-  # ssh 会话结束后直接丢到后台的进程会被杀掉，放 tmux 里跑；会话名本身就是锁
-  if ! tmux has-session -t anotherme-disk 2>/dev/null; then
-    tmux new-session -d -s anotherme-disk 'cd /tmp/anotherme-disk && bash run.sh > data.tmp 2>&1 && mv -f data.tmp data'
-  fi
+if [ $age -gt 21600 ] && ! tmux has-session -t anotherme-disk 2>/dev/null; then
+  cat > $DIR/run.sh <<'EOS'
+{chr(10).join(script)}
+EOS
+  tmux new-session -d -s anotherme-disk 'cd /tmp/anotherme-disk && bash run.sh'
 fi
-if [ -f $DIR/data ]; then echo '##meta'; stat -c %Y $DIR/data; cat $DIR/data; else echo '##meta'; echo 0; fi
+if [ -f $DIR/data ]; then echo '##meta'; stat -c %Y $DIR/data; echo 1; cat $DIR/data
+elif [ -f $DIR/data.tmp ]; then echo '##meta'; stat -c %Y $DIR/data.tmp; echo 0; cat $DIR/data.tmp
+else echo '##meta'; echo 0; echo 0; fi
 """
     try:
         out = run(cfg, server, cmd, timeout=60)
@@ -354,14 +364,17 @@ if [ -f $DIR/data ]; then echo '##meta'; stat -c %Y $DIR/data; cat $DIR/data; el
             return None
 
     cap, per_disk = {}, {d: {"users": [], "projects": []} for d in disks}
-    section, snap = None, 0
+    section, snap, final, meta_n = None, 0, False, 0
     for line in out.splitlines():
         if line.startswith("##"):
             section = line[2:].strip()
             continue
         if section == "meta":
-            if line.strip().isdigit():
+            meta_n += 1
+            if meta_n == 1 and line.strip().isdigit():
                 snap = int(line.strip())
+            elif meta_n == 2:
+                final = line.strip() == "1"
             continue
         if section == "df":
             # target size used avail（单位 M）
@@ -397,10 +410,22 @@ if [ -f $DIR/data ]; then echo '##meta'; stat -c %Y $DIR/data; cat $DIR/data; el
             root, name = child_of(me)
             if root:
                 disk = posixpath.dirname(root)
-                per_disk[disk]["projects"].append({"project": name, "size_gb": size})
+                per_disk[disk]["projects"].append({"project": name, "size_gb": size, "path": path})
+
+    # 自己的目录没单独扫，用名下项目的加和当总量
+    for r in me:
+        disk = posixpath.dirname(r)
+        name = posixpath.basename(r.rstrip("/"))
+        rows = per_disk[disk]["users"]
+        if not any(u["user"] == name for u in rows):
+            total = sum(x["size_gb"] for x in per_disk[disk]["projects"] if x["path"].startswith(r + "/"))
+            rows.append({"user": name, "size_gb": round(total, 1)})
+    for d in per_disk.values():
+        d["users"].sort(key=lambda x: -x["size_gb"])
+        d["projects"].sort(key=lambda x: -x["size_gb"])
 
     res = {"server": server, "ok": True, "checked": snap or time.time(),
-           "pending": snap == 0,  # 服务器上第一次采集还没跑完
+           "pending": not final,  # 服务器上采集没跑完时给的是半成品
            "disks": [{"mount": d, **cap.get(d, {}), "users": per_disk[d]["users"],
                       "projects": per_disk[d]["projects"]} for d in disks]}
     _cache[cache_key] = (time.time(), res)
