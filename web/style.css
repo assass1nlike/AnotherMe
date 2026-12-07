@@ -210,15 +210,19 @@ select { cursor: pointer; }
 .disk-content { font-size: 13px; }
 .disk-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .disk-block + .disk-block { margin-top: 14px; }
-.disk-cap { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; margin-bottom: 4px; }
+.disk-cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px;
+  font-weight: 600; margin-bottom: 4px; }
 .disk-cap .faint { font-weight: 400; }
 .disk-bar { height: 4px; background: var(--raise); border-radius: 2px; overflow: hidden; margin-bottom: 8px; }
 .disk-bar > span { display: block; height: 100%; background: var(--accent); }
-.disk-tables { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+/* 右栏只有 288px，两张表上下排，并排会放不下 */
+.disk-tables { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.disk-content, .disk-block { min-width: 0; }
 .disk-title { font-weight: 600; margin-bottom: 6px; color: var(--muted); }
-.disk-data { width: 100%; border-collapse: collapse; }
+.disk-data { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .disk-data td { padding: 3px 0; border-bottom: 1px solid var(--line); }
-.disk-data td:last-child { text-align: right; }
+.disk-data td:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.disk-data td:last-child { text-align: right; width: 72px; }
 .disk-data td.num { font-variant-numeric: tabular-nums; color: var(--muted); }
 .disk-data tr:last-child td { border-bottom: 0; }
 
