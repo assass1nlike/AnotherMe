@@ -499,6 +499,10 @@ function renderDisk(server, data, refreshing = false) {
     content.innerHTML = `<p class="err">${esc(data.error)}</p>`;
     return;
   }
+  if (!Array.isArray(data.disks)) {
+    content.innerHTML = `<p class="err">数据格式不对，刷新一下页面</p>`;
+    return;
+  }
   const ts = data.checked ? new Date(data.checked * 1000) : null;
   const hm = ts ? `${String(ts.getHours()).padStart(2, "0")}:${String(ts.getMinutes()).padStart(2, "0")}` : "";
   const head = `<div class="disk-header"><span class="faint">${
