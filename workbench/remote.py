@@ -321,7 +321,7 @@ P=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null | tr -
 def disk_usage(cfg: Config, server: str, max_age: float = 60) -> dict:
     """每个数据盘的容量、各用户占用，以及我自己在各盘上的项目占用。
 
-    盘从该服务器配置的 roots 推出来（/data1/zangyihe → /data1），换机器不用改代码。
+    盘从该服务器配置的 roots 推出来（/data1/yourname → /data1），换机器不用改代码。
     大盘上 du 要跑几分钟，所以采集在服务器后台做、结果存成快照文件，
     这个接口只读快照，永远秒回；快照超过 6 小时才在后台补一次新的，数据变化慢，不频繁扫盘。
     """

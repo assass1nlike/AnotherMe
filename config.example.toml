@@ -39,16 +39,16 @@ api_key_env = "OPENAI_API_KEY"
 
 # 服务器用本机 ~/.ssh/config 里的 Host 名连接，需要免密登录
 # roots 是放项目的目录，用于扫描项目；服务器档案（survey_server）按 roots 勘察各目录
-# 一个机器的工作区分散在多个挂载点时，全部列上，例如 roots = ["/data1/zangyihe", "/data3/zangyihe"]
+# 一个机器的工作区分散在多个挂载点时，全部列上，例如 roots = ["/data1/yourname", "/data3/yourname"]
 [[servers]]
 name = "tstar_002"
-host = "101.6.88.147"
-roots = ["/data2/zangyihe"]
+host = "your-server"  # 也可以填 ~/.ssh/config 里的 Host 名
+roots = ["/data2/yourname"]
 
 [[servers]]
 name = "tstar_003"
 host = "tstar_003"
-roots = ["/data1/zangyihe", "/data3/zangyihe"]
+roots = ["/data1/yourname", "/data3/yourname"]
 
 [app]
 port = 8765
@@ -61,7 +61,7 @@ ssh = ""
 
 # 日期进度（progress.bat）：研究目录，读取其中除 skills、ideas、empirical 外各子文件夹的 determined.md。设置了环境变量 RESE 时以它为准
 [progress]
-root = "D:/user/assassinlike.github.io/everlasting/research"
+root = ""  # 例如 D:/work/research
 
 # 角落清单（checklist.bat）：贴在哪个角（top-right、top-left、bottom-right、bottom-left）、展开/收起的快捷键、宽度
 [checklist]

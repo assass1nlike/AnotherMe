@@ -131,7 +131,7 @@ echo '## recent'
 for r in __ROOTS__; do find "$r" -maxdepth 3 -type f -mtime -14 -not -path '*/.*' -not -path '*miniconda3*' \
   -printf '%TY-%Tm-%Td %TH:%TM\t%p\n' 2>/dev/null; done | sort -r | head -40
 echo '## envs'
-for d in /data1/zangyihe/miniconda3/envs /data2/zangyihe/miniconda3/envs /data3/zangyihe/miniconda3/envs          /data1/zangyihe/envs /data2/zangyihe/envs /data3/zangyihe/envs ~/miniconda3/envs ~/anaconda3/envs; do
+for d in /data1/$USER/miniconda3/envs /data2/$USER/miniconda3/envs /data3/$USER/miniconda3/envs          /data1/$USER/envs /data2/$USER/envs /data3/$USER/envs ~/miniconda3/envs ~/anaconda3/envs; do
   test -d "$d" && { echo "### $d"; ls "$d" 2>/dev/null | head -20; }
 done
 echo '### ~'

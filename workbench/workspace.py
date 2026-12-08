@@ -11,9 +11,9 @@ from pathlib import Path
 
 from .config import Config
 
-DEFAULT_ROOT = "D:/user/assassinlike.github.io/everlasting"
-LAYOUT = "invisible/tools/routine/workdir-arrangement.md"
-SERVER_PATH = re.compile(r"(tstar_\w+|101\.6\.88\.147)?[^`\n]{0,12}`?(/data\d?/zangyihe/[\w.\-/]+)")
+DEFAULT_ROOT = Path.home() / "research"  # 只在 config 没设 root 时用
+LAYOUT = "workdir-arrangement.md"
+SERVER_PATH = re.compile(r"([a-zA-Z0-9_-]+)?[^`\n]{0,12}`?(/data\d?/[a-z_][a-z0-9_]*/[\w.\-/]+)")
 
 
 def root(cfg: Config) -> Path:
@@ -21,7 +21,9 @@ def root(cfg: Config) -> Path:
 
 
 def layout_text(cfg: Config) -> str:
-    p = Path(cfg.workspace.get("layout") or root(cfg) / LAYOUT)
+    p = Path(cfg.workspace.get("layout") or LAYOUT)
+    if not p.is_absolute():  # 相对路径按工作目录算
+        p = root(cfg) / p
     try:
         return p.read_text(encoding="utf-8")
     except OSError:

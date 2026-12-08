@@ -161,7 +161,7 @@ TOOLS = [
     {"name": "recent_days", "description": "最近几个工作日的摘要：用时、切换原因、复盘。", "parameters": _schema({"n": I})},
     {"name": "add_inbox", "description": "收件箱里记一条。", "parameters": _schema({"text": S}, ["text"])},
     {"name": "close_inbox", "description": "把收件箱里的一条标为已处理。", "parameters": _schema({"item_id": I}, ["item_id"])},
-    {"name": "upsert_project", "description": "新建或修改项目。server 是服务器名；本机的项目留空或写 local，此时 path 是本机路径（如 D:/user/...）。status 为 active（在做）、idea（还在尝试的想法）或 archived（不再跟进）。只传要改的字段。",
+    {"name": "upsert_project", "description": "新建或修改项目。server 是服务器名；本机的项目留空或写 local，此时 path 是本机路径（如 D:/work/myproject）。status 为 active（在做）、idea（还在尝试的想法）或 archived（不再跟进）。只传要改的字段。",
      "parameters": _schema({"name": S, "server": S, "path": S, "status": S,
                             "docs": {**S, "description": "对应的 determined.md 路径；同名的 research 项目会自动关联，名字不同时才需要填"}},
                            ["name"])},
