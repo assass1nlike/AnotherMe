@@ -315,14 +315,14 @@ def _server_jobs(s, fresh: bool = False):
         hit = _job_cache.get(s.name)
         if hit and not fresh and time.time() - hit[0] < JOB_TTL:
             return hit[1]
-    res = _collect_jobs(s)
+    res = _collect_jobs(s, fresh)
     with _job_lock:
         _job_cache[s.name] = (time.time(), res)
     return res
 
 
-def _collect_jobs(s):
-    st = remote.status(cfg, s.name)
+def _collect_jobs(s, fresh: bool = False):
+    st = remote.status(cfg, s.name, max_age=0 if fresh else 30)
     if not st.get("ok"):
         return st
     try:

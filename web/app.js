@@ -362,13 +362,13 @@ async function renderServers(fresh = false) {
     // 占着显存但没在算（比如别人的 vLLM 挂着）也算在用，不然会显示成空卡
     const inUse = (g) => g.util > 10 || g.mem > g.total * 0.05;
     const busyN = gpusData.filter(inUse).length;
-    const segsOf = (g) => (g.segs && g.segs.length ? g.segs : [{ color: "var(--faint)", mem_frac: g.mem / g.total, util_frac: (g.util || 0) / 100 }]);
+    const segsOf = (g) => (g.segs && g.segs.length ? g.segs : [{ color: "var(--faint)", mem_gb: (g.mem || 0) / 1024, mem_frac: g.total ? (g.mem || 0) / g.total : 0, util_frac: (g.util || 0) / 100 }]);
     const gpus = gpusData.map((g) => {
       const memBars = segsOf(g).map((x) =>
         `<div style="background:${x.color};opacity:.55;height:${(x.mem_frac * (g.mem / g.total)) * 100}%"></div>`).join("");
       const utilBars = segsOf(g).map((x) =>
         `<div style="background:${x.color};height:${x.util_frac * 100}%"></div>`).join("");
-      const tip = segsOf(g).map((x) => `${x.mem_gb}G`).join(" + ");
+      const tip = segsOf(g).map((x) => (x.mem_gb != null ? `${x.mem_gb}G` : "")).filter(Boolean).join(" + ");
       return `<div class="gpu" title="GPU ${g.index}：利用率 ${g.util}%，显存 ${Math.round(g.mem / 1024)}/${Math.round(g.total / 1024)} GB（${tip}）">
         <div class="mem stack">${memBars}</div><div class="util stack">${utilBars}</div></div>`;
     }).join("");
@@ -822,4 +822,4 @@ setInterval(tickTimer, 1000);
 setInterval(() => { if (!busy) refresh(); }, 30000);
 // 有档案在后台更新时，更频繁地刷新进度
 setInterval(() => { if (!busy && S?.projects.some((p) => p.job?.state === "running")) refresh(); }, 4000);
-setInterval(() => renderServers(), 60000);
+setInterval(() => renderServers(), 30000);

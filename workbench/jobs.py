@@ -2,7 +2,7 @@
 
 一个任务是一棵进程树：从 shell、claude、codex 里启动的顶层进程和它的全部子进程。
 名字让模型按启动命令起，结果按命令缓存，同一个实验重启后名字和颜色都不变。
-GPU 显存按进程归属到任务；利用率取 pmon 的每进程 SM 占用，没有时按显存占比分摊。
+GPU 显存按进程归属到任务；整卡利用率取 dmon 的 1 秒平均值，利用率条在各任务间按 pmon 的每进程 SM 占用分摊，没有时按显存占比分摊。
 别人的进程统一算作“其他”，用一个不属于任何任务的颜色。
 """
 
@@ -209,7 +209,7 @@ def group(cfg: Config, server: str, raw: dict) -> dict:
         if gi is None:
             continue
         owner = pid2task.get(a["pid"]) or pid2task.get(root_of(a["pid"]))
-        share_sm = sm.get(a["pid"])
+        share_sm = sm.get(f"{gi}:{a['pid']}")
         if owner:
             t = tasks[owner]
             t["mem"] += a["mem"]
@@ -222,7 +222,9 @@ def group(cfg: Config, server: str, raw: dict) -> dict:
     gpu_view = []
     for g in gpus:
         own = segs.get(g["index"], [])
-        used = g["mem"] or sum(s["mem"] for s in own) or 1
+        # 显存按字节，利用率按百分比。进程显存之和偶尔比整卡读数大几 MB（两次查询之间显存刚释放），
+        # 这时按进程之和归一，避免分段高度溢出条框
+        used = max(g["mem"] or 0, sum(s["mem"] for s in own)) or 1
         total_sm = sum(s["sm"] or 0 for s in own)
         out = []
         # 利用率条的总高度要等于整卡的实际利用率，各段只负责在其中分配

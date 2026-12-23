@@ -65,12 +65,43 @@ def run(cfg: Config, server: str, cmd: str, timeout: int = 40, stdin: bytes | No
 SEP = "\x1e"
 
 
+def parse_dmon(text: str) -> dict[int, int]:
+    """dmon -c 1 -s u 的每个 GPU 的 SM 利用率：前缀两行是表头。"""
+    out = {}
+    for line in text.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        f = s.split()
+        if len(f) >= 2 and f[0].isdigit() and f[1].isdigit():
+            out.setdefault(int(f[0]), int(f[1]))
+    return out
+
+
+def parse_pmon(text: str) -> dict[str, int]:
+    """pmon -c 1 -s um 的每进程 SM 利用率，键是 'gpu:pid'。
+    同一个 pid 可以同时占多张卡、每张卡占用不同，所以不能只按 pid 记。"""
+    out = {}
+    for line in text.splitlines():
+        f = line.split()
+        if len(f) >= 5 and f[0].isdigit() and f[1].isdigit() and f[2] == "C":
+            try:
+                out[f"{int(f[0])}:{int(f[1])}"] = int(f[3])
+            except ValueError:
+                pass
+    return out
+
+
 def status(cfg: Config, server: str, max_age: float = 30) -> dict:
     hit = _cache.get(server)
     if hit and time.time() - hit[0] < max_age:
         return hit[1]
+    # utilization.gpu 是一次瞬时采样，在共享卡上会在 0 和 100 之间跳；
+    # dmon 取 1 秒平均值，更接近人看到的“这张卡现在忙不忙”
     cmd = (
-        "nvidia-smi --query-gpu=index,utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits 2>/dev/null;"
+        f"nvidia-smi --query-gpu=index,utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits 2>/dev/null;"
+        f"echo '{SEP}';"
+        "nvidia-smi dmon -c 1 -s u 2>/dev/null;"
         f"echo '{SEP}';"
         "tmux list-panes -a -F '#{session_name}\t#{pane_current_path}\t#{pane_current_command}\t#{session_activity}' 2>/dev/null"
     )
@@ -80,12 +111,16 @@ def status(cfg: Config, server: str, max_age: float = 30) -> dict:
         res = {"server": server, "ok": False, "error": str(e), "checked": time.time()}
         _cache[server] = (time.time(), res)
         return res
-    gpu_txt, _, tmux_txt = out.partition(SEP)
+    gpu_txt, _, rest = out.partition(SEP)
+    dmon_txt, _, tmux_txt = rest.partition(SEP)
+    dmon = parse_dmon(dmon_txt)
     gpus = []
     for line in gpu_txt.strip().splitlines():
         parts = [x.strip() for x in line.split(",")]
         if len(parts) == 4:
-            gpus.append({"index": int(parts[0]), "util": int(parts[1]), "mem": int(parts[2]), "total": int(parts[3])})
+            idx = int(parts[0])
+            inst = int(parts[1]) if parts[1].isdigit() else 0
+            gpus.append({"index": idx, "util": dmon.get(idx, inst), "mem": int(parts[2]), "total": int(parts[3])})
     sessions, seen = [], set()
     for line in tmux_txt.strip().splitlines():
         parts = line.split("\t")
@@ -99,12 +134,17 @@ def status(cfg: Config, server: str, max_age: float = 30) -> dict:
 
 
 SAMPLE = r"""
+D=$(mktemp); P=$(mktemp)
+nvidia-smi dmon -c 1 -s u > $D 2>/dev/null &
+nvidia-smi pmon -c 1 -s um > $P 2>/dev/null &
+wait
 echo '## gpu'
 nvidia-smi --query-gpu=index,uuid,utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits 2>/dev/null
 echo '## apps'
 nvidia-smi --query-compute-apps=pid,gpu_uuid,used_memory --format=csv,noheader,nounits 2>/dev/null
-echo '## sm'
-nvidia-smi pmon -c 1 -s um 2>/dev/null
+echo '## dmon'; cat $D
+echo '## sm'; cat $P
+rm -f $D $P
 echo '## procs'
 ps -u $(whoami) -o pid=,ppid=,etimes=,pcpu=,comm=,args= --sort=-pcpu 2>/dev/null | cut -c1-300
 echo '## cwd'
@@ -125,6 +165,7 @@ def sample(cfg: Config, server: str) -> dict:
     """一次采集 GPU 和进程的原始数据，交给 jobs 归成任务。"""
     out = run(cfg, server, SAMPLE, timeout=90)
     raw: dict = {"gpus": [], "apps": [], "sm": {}, "procs": [], "panes": {}, "tails": {}}
+    dmon: dict[int, int] = {}
     part = ""
     for line in out.splitlines():
         if line.startswith("## "):
@@ -136,19 +177,17 @@ def sample(cfg: Config, server: str) -> dict:
         if part == "gpu":
             f = [x.strip() for x in s.split(",")]
             if len(f) == 5:
-                raw["gpus"].append({"index": int(f[0]), "uuid": f[1], "util": int(f[2]),
+                raw["gpus"].append({"index": int(f[0]), "uuid": f[1],
+                                    "util": int(f[2]) if f[2].isdigit() else 0,
                                     "mem": int(f[3]), "total": int(f[4])})
         elif part == "apps":
             f = [x.strip() for x in s.split(",")]
             if len(f) == 3:
                 raw["apps"].append({"pid": int(f[0]), "gpu": f[1], "mem": int(f[2])})
+        elif part == "dmon":
+            dmon.update(parse_dmon(s))
         elif part == "sm":
-            f = s.split()
-            if len(f) >= 6 and f[0].isdigit() and f[1].isdigit() and f[2] == "C":
-                try:
-                    raw["sm"][int(f[1])] = int(f[3])
-                except ValueError:
-                    pass
+            raw["sm"].update(parse_pmon(s))
         elif part == "procs":
             f = s.split(None, 5)
             if len(f) >= 6 and f[0].isdigit():
@@ -171,6 +210,8 @@ def sample(cfg: Config, server: str) -> dict:
                     if p["pid"] == int(pid):
                         p["cwd"] = c
                         break
+    for g in raw["gpus"]:
+        g["util"] = dmon.get(g["index"], g["util"])
     return raw
 
 
@@ -306,12 +347,17 @@ def tmux_send(cfg: Config, server: str, session: str, text: str, enter: bool = T
 
 
 GPU_DETAIL = r"""
+D=$(mktemp); P=$(mktemp)
+nvidia-smi dmon -c 1 -s u > $D 2>/dev/null &
+nvidia-smi pmon -c 1 -s um > $P 2>/dev/null &
+wait
 echo '## gpu'
 nvidia-smi --query-gpu=index,uuid,name,utilization.gpu,memory.used,memory.total,temperature.gpu --format=csv,noheader,nounits 2>/dev/null
 echo '## apps'
 nvidia-smi --query-compute-apps=pid,gpu_uuid,used_memory --format=csv,noheader,nounits 2>/dev/null
-echo '## sm'
-nvidia-smi pmon -c 1 -s u 2>/dev/null
+echo '## dmon'; cat $D
+echo '## sm'; cat $P
+rm -f $D $P
 echo '## ps'
 P=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null | tr -d ' ' | paste -sd, -)
 [ -n "$P" ] && ps -o pid=,user=,etimes=,args= -p "$P" 2>/dev/null | cut -c1-400
@@ -478,7 +524,7 @@ fi
 def gpu_detail(cfg: Config, server: str) -> dict:
     """每张卡的利用率、显存、温度，以及卡上每个进程的用户、显存、SM 占用、运行时长和命令。"""
     out = run(cfg, server, GPU_DETAIL, timeout=60)
-    gpus, apps, sm, procs, part = [], [], {}, {}, ""
+    gpus, apps, sm, dmon, procs, part = [], [], {}, {}, {}, ""
     for line in out.splitlines():
         if line.startswith("## "):
             part = line[3:].strip()
@@ -496,25 +542,24 @@ def gpu_detail(cfg: Config, server: str) -> dict:
             f = [x.strip() for x in s.split(",")]
             if len(f) == 3 and f[0].isdigit():
                 apps.append((int(f[0]), f[1], int(f[2]) if f[2].isdigit() else 0))
+        elif part == "dmon":
+            dmon.update(parse_dmon(s))
         elif part == "sm":
-            f = s.split()
-            if len(f) >= 4 and f[0].isdigit() and f[1].isdigit():
-                try:
-                    sm[int(f[1])] = int(f[3])
-                except ValueError:
-                    pass
+            sm.update(parse_pmon(s))
         elif part == "ps":
             f = s.split(None, 3)
             if len(f) >= 3 and f[0].isdigit():
                 procs[int(f[0])] = {"user": f[1], "etimes": int(f[2]) if f[2].isdigit() else 0,
                                     "cmd": f[3] if len(f) > 3 else ""}
     by_uuid = {g["uuid"]: g for g in gpus}
+    for g in gpus:
+        g["util"] = dmon.get(g["index"], g["util"])
     for pid, uuid, mem in apps:
         g = by_uuid.get(uuid)
         if not g:
             continue
         info = procs.get(pid, {})
-        g["procs"].append({"pid": pid, "mem": mem, "sm": sm.get(pid), "user": info.get("user", "?"),
+        g["procs"].append({"pid": pid, "mem": mem, "sm": sm.get(f"{g['index']}:{pid}"), "user": info.get("user", "?"),
                            "etimes": info.get("etimes", 0), "cmd": info.get("cmd", "")})
     for g in gpus:
         g.pop("uuid", None)
