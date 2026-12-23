@@ -92,6 +92,20 @@ def parse_pmon(text: str) -> dict[str, int]:
     return out
 
 
+def gpu_utils(sm: dict[str, int], dmon: dict[int, int], inst: dict[int, int]) -> dict[int, int]:
+    """每张卡的利用率（%）。优先取同一秒 pmon 的进程 SM 之和，这样和明细里的进程行对得上；
+    dmon 和 query-gpu 的瞬时值在这几台共享卡上会整体跳变，只在 pmon 读不到时兜底。"""
+    sums: dict[int, int] = {}
+    for k, v in sm.items():
+        gi = int(k.split(":", 1)[0])
+        sums[gi] = sums.get(gi, 0) + v
+    out = {}
+    for gi in set(inst) | set(dmon) | set(sums):
+        total = min(100, sums.get(gi, 0))
+        out[gi] = total if total > 0 else dmon.get(gi, inst.get(gi, 0))
+    return out
+
+
 def status(cfg: Config, server: str, max_age: float = 30) -> dict:
     hit = _cache.get(server)
     if hit and time.time() - hit[0] < max_age:
@@ -101,7 +115,9 @@ def status(cfg: Config, server: str, max_age: float = 30) -> dict:
     cmd = (
         f"nvidia-smi --query-gpu=index,utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits 2>/dev/null;"
         f"echo '{SEP}';"
-        "nvidia-smi dmon -c 1 -s u 2>/dev/null;"
+        "D=$(mktemp); P=$(mktemp); "
+        "nvidia-smi dmon -c 1 -s u > $D 2>/dev/null & nvidia-smi pmon -c 1 -s um > $P 2>/dev/null & wait; "
+        "cat $D; rm -f $D; echo '@@PMON'; cat $P; rm -f $P;"
         f"echo '{SEP}';"
         "tmux list-panes -a -F '#{session_name}\t#{pane_current_path}\t#{pane_current_command}\t#{session_activity}' 2>/dev/null"
     )
@@ -112,15 +128,20 @@ def status(cfg: Config, server: str, max_age: float = 30) -> dict:
         _cache[server] = (time.time(), res)
         return res
     gpu_txt, _, rest = out.partition(SEP)
-    dmon_txt, _, tmux_txt = rest.partition(SEP)
-    dmon = parse_dmon(dmon_txt)
-    gpus = []
+    util_txt, _, tmux_txt = rest.partition(SEP)
+    util_txt, _, pmon_txt = util_txt.partition("\n@@PMON\n")
+    sm = parse_pmon(pmon_txt)
+    dmon = parse_dmon(util_txt)
+    gpus, inst = [], {}
     for line in gpu_txt.strip().splitlines():
         parts = [x.strip() for x in line.split(",")]
         if len(parts) == 4:
             idx = int(parts[0])
-            inst = int(parts[1]) if parts[1].isdigit() else 0
-            gpus.append({"index": idx, "util": dmon.get(idx, inst), "mem": int(parts[2]), "total": int(parts[3])})
+            inst[idx] = int(parts[1]) if parts[1].isdigit() else 0
+            gpus.append({"index": idx, "util": 0, "mem": int(parts[2]), "total": int(parts[3])})
+    utils = gpu_utils(sm, dmon, inst)
+    for g in gpus:
+        g["util"] = utils.get(g["index"], 0)
     sessions, seen = [], set()
     for line in tmux_txt.strip().splitlines():
         parts = line.split("\t")
@@ -210,8 +231,10 @@ def sample(cfg: Config, server: str) -> dict:
                     if p["pid"] == int(pid):
                         p["cwd"] = c
                         break
+    inst = {g["index"]: g["util"] for g in raw["gpus"]}
+    utils = gpu_utils(raw["sm"], dmon, inst)
     for g in raw["gpus"]:
-        g["util"] = dmon.get(g["index"], g["util"])
+        g["util"] = utils.get(g["index"], g["util"])
     return raw
 
 
@@ -552,8 +575,9 @@ def gpu_detail(cfg: Config, server: str) -> dict:
                 procs[int(f[0])] = {"user": f[1], "etimes": int(f[2]) if f[2].isdigit() else 0,
                                     "cmd": f[3] if len(f) > 3 else ""}
     by_uuid = {g["uuid"]: g for g in gpus}
+    utils = gpu_utils(sm, dmon, {g["index"]: g["util"] for g in gpus})
     for g in gpus:
-        g["util"] = dmon.get(g["index"], g["util"])
+        g["util"] = utils.get(g["index"], g["util"])
     for pid, uuid, mem in apps:
         g = by_uuid.get(uuid)
         if not g:
