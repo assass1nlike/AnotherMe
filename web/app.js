@@ -340,12 +340,13 @@ function renderRunning(list) {
   const short = (p) => p.split("/").filter(Boolean).slice(-2).join("/");
   for (const r of rows.slice(0, 10)) {
     const gpus = r.gpu.length ? `GPU ${r.gpu.join("、")}` : "CPU";
+    const util = r.gpu.length ? ` · 利用率 ${r.util || 0}%` : "";
     const mem = r.mem ? ` · ${Math.round(r.mem / 1024)}G 显存` : "";
     const li = document.createElement("li");
     li.innerHTML = `<div class="rname"><span class="sw" style="background:${r.color}"></span>${esc(r.name)}
         <span class="cmd">${gpus}</span></div>
       <small title="${esc(r.cmd)}">${esc(r.server)} · ${esc(short(r.cwd))}</small>
-      <small class="ago">${durSec(r.elapsed)}${mem}</small>`;
+      <small class="ago">${durSec(r.elapsed)}${util}${mem}</small>`;
     ul.append(li);
   }
 }
@@ -368,7 +369,10 @@ async function renderServers(fresh = false) {
         `<div style="background:${x.color};opacity:.55;height:${(x.mem_frac * (g.mem / g.total)) * 100}%"></div>`).join("");
       const utilBars = segsOf(g).map((x) =>
         `<div style="background:${x.color};height:${x.util_frac * 100}%"></div>`).join("");
-      const tip = segsOf(g).map((x) => (x.mem_gb != null ? `${x.mem_gb}G` : "")).filter(Boolean).join(" + ");
+      const tip = segsOf(g).map((x) => {
+        const u = x.util_frac ? ` ${Math.round(x.util_frac * 100)}%` : "";
+        return `${x.mem_gb != null ? `${x.mem_gb}G` : ""}${u}`.trim();
+      }).filter(Boolean).join(" + ");
       return `<div class="gpu" title="GPU ${g.index}：利用率 ${g.util}%，显存 ${Math.round(g.mem / 1024)}/${Math.round(g.total / 1024)} GB（${tip}）">
         <div class="mem stack">${memBars}</div><div class="util stack">${utilBars}</div></div>`;
     }).join("");
@@ -409,7 +413,7 @@ function renderGpus(r) {
       <td class="faint" colspan="2">${idle ? "空闲" : g.name}</td></tr>`;
     const procs = g.procs.map((p) => `<tr class="p">
       <td></td>
-      <td>${p.sm != null ? `SM ${p.sm}%` : ""}</td>
+      <td>${p.sm != null ? `<span class="bar"><span style="width:${p.sm}%"></span></span>SM ${p.sm}%` : ""}</td>
       <td>${gb(p.mem)}</td>
       <td class="faint">${p.etimes ? durSec(p.etimes) : ""}</td>
       <td>${p.color ? `<span class="sw" style="background:${p.color}"></span>${esc(p.task)}` : `<span class="faint">${esc(p.user)}</span>`}</td>

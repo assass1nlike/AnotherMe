@@ -220,6 +220,7 @@ def group(cfg: Config, server: str, raw: dict) -> dict:
 
     # 每张卡的分段：显存按字节，利用率按百分比
     gpu_view = []
+    task_util: dict[str, list[float]] = {}
     for g in gpus:
         own = segs.get(g["index"], [])
         # 显存按字节，利用率按百分比。进程显存之和偶尔比整卡读数大几 MB（两次查询之间显存刚释放），
@@ -229,17 +230,28 @@ def group(cfg: Config, server: str, raw: dict) -> dict:
         out = []
         # 利用率条的总高度要等于整卡的实际利用率，各段只负责在其中分配
         util_total = (g["util"] or 0) / 100
+        per_task: dict[str, float] = {}
         for s in own:
             frac_mem = s["mem"] / used
             frac_sm = (s["sm"] or 0) / total_sm if total_sm else frac_mem
+            u = frac_sm * util_total
             out.append({"task": s["task"], "color": tasks[s["task"]]["color"] if s["task"] else OTHER,
                         "mem_gb": round(s["mem"] / 1024, 1), "mem_frac": round(frac_mem, 3),
-                        "util_frac": round(frac_sm * util_total, 3)})
+                        "util_frac": round(u, 3)})
+            if s["task"]:
+                per_task[s["task"]] = per_task.get(s["task"], 0) + u
+        for k, v in per_task.items():
+            task_util.setdefault(k, []).append(min(1.0, v) * 100)
         unattr = max(0, g["mem"] - sum(s["mem"] for s in own))
         if unattr > 100:
             out.append({"task": None, "color": OTHER, "mem_gb": round(unattr / 1024, 1),
                         "mem_frac": round(unattr / max(g["mem"], 1), 3), "util_frac": 0})
         gpu_view.append({**g, "segs": out})
+
+    for k, t in tasks.items():
+        vals = task_util.get(k, [])
+        # 跨多卡的任务取各卡它的 SM 占比的平均，0 表示只占显存没在算
+        t["util"] = round(sum(vals) / len(vals)) if vals else 0
 
     for t in tasks.values():
         t["name"] = _clean(t["name"])  # 起名线程可能刚写进来，出口再洗一遍
