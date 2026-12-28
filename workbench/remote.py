@@ -1,11 +1,15 @@
 """通过本机 ssh 只读地查看服务器：GPU、tmux 会话、项目的 git 记录和实验记录。"""
 
+import base64
 import json
 import posixpath
+import queue
 import shlex
 import subprocess
 import sys
+import threading
 import time
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -35,24 +39,184 @@ def _log_fail(msg: str):
         pass
 
 
+# 远端驱动：从 stdin 读请求（每行一个 JSON：token、命令、base64 的 stdin），每条命令在一个线程里
+# 用用户的 shell 执行，stdout 以 "\x1e<token> <rc> <base64 stdout> <base64 stderr>\n" 一行写回。
+# 并发请求各自成行返回，靠 token 对应，所以一条 ssh 连接可以同时服务多个查询。
+_DRIVER = r'''
+import base64, json, os, subprocess, sys, threading
+SHELL = os.environ.get("SHELL") or "/bin/bash"
+W = sys.stdout.buffer
+WLOCK = threading.Lock()
+
+def work(req):
+    data = base64.b64decode(req.get("i") or "")
+    kw = {"input": data} if data else {"stdin": subprocess.DEVNULL}
+    try:
+        p = subprocess.run([SHELL, "-c", req["c"]], stdout=subprocess.PIPE, stderr=subprocess.PIPE, **kw)
+        rc, out, err = p.returncode, p.stdout, p.stderr
+    except Exception as e:
+        rc, out, err = 255, b"", str(e).encode()
+    if rc != 255:
+        err = b""
+    line = b"\x1e%s %d %s %s\n" % (req["t"].encode(), rc, base64.b64encode(out), base64.b64encode(err))
+    with WLOCK:
+        try:
+            W.write(line)
+            W.flush()
+        except OSError:
+            os._exit(0)
+
+for raw in sys.stdin.buffer:
+    raw = raw.strip()
+    if not raw:
+        continue
+    try:
+        req = json.loads(raw)
+    except ValueError:
+        continue
+    threading.Thread(target=work, args=(req,), daemon=True).start()
+'''
+
+
+class _Dead(Exception):
+    pass
+
+
+class _Timeout(Exception):
+    pass
+
+
+class _Session:
+    """到一台服务器的一条常驻 ssh 连接。"""
+
+    def __init__(self, ssh: str, host: str):
+        self.host = host
+        self.lock = threading.Lock()      # 保护 pending / dead
+        self.wlock = threading.Lock()     # 串行写 stdin
+        self.pending: dict[str, queue.Queue] = {}
+        self.dead = False
+        self._err: list[str] = []
+        args = [ssh, "-o", "BatchMode=yes", "-o", "ConnectTimeout=15",
+                "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3",
+                host, f"python3 -c {shlex.quote(_DRIVER)}"]
+        self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                     stderr=subprocess.PIPE, creationflags=NO_WINDOW)
+        self._err_thread = threading.Thread(target=self._read_err, daemon=True)
+        self._err_thread.start()
+        threading.Thread(target=self._read_out, daemon=True).start()
+
+    def _read_err(self):
+        try:
+            for line in self.proc.stderr:
+                self._err.append(line.decode("utf-8", "replace"))
+                if len(self._err) > 20:
+                    del self._err[:10]
+        except (OSError, ValueError):
+            pass
+
+    def _read_out(self):
+        try:
+            for line in self.proc.stdout:
+                i = line.rfind(b"\x1e")
+                if i < 0:
+                    continue
+                parts = line[i + 1:].rstrip(b"\n").split(b" ", 3)
+                if len(parts) < 4:
+                    continue
+                try:
+                    rc = int(parts[1])
+                    out = base64.b64decode(parts[2]).decode("utf-8", "replace")
+                    err = base64.b64decode(parts[3]).decode("utf-8", "replace") if parts[3] else ""
+                except ValueError:
+                    continue
+                with self.lock:
+                    q = self.pending.pop(parts[0].decode(), None)
+                if q is not None:
+                    q.put((rc, out, err))
+        except (OSError, ValueError):
+            pass
+        with self.lock:
+            self.dead = True
+            waiters = list(self.pending.values())
+            self.pending.clear()
+        for q in waiters:
+            q.put(None)
+
+    def stderr_text(self) -> str:
+        self._err_thread.join(timeout=0.5)
+        return "".join(self._err).strip()
+
+    def request(self, cmd: str, timeout: float, stdin: bytes | None):
+        tok = uuid.uuid4().hex
+        q: queue.Queue = queue.Queue(maxsize=1)
+        with self.lock:
+            if self.dead or self.proc.poll() is not None:
+                raise _Dead()
+            self.pending[tok] = q
+        body = json.dumps({"t": tok, "c": cmd, "i": base64.b64encode(stdin).decode() if stdin else ""})
+        try:
+            with self.wlock:
+                self.proc.stdin.write(body.encode() + b"\n")
+                self.proc.stdin.flush()
+        except (OSError, ValueError):
+            with self.lock:
+                self.pending.pop(tok, None)
+            self.close()
+            raise _Dead()
+        try:
+            res = q.get(timeout=timeout)
+        except queue.Empty:
+            with self.lock:
+                self.pending.pop(tok, None)
+            self.close()
+            raise _Timeout()
+        if res is None:
+            raise _Dead()
+        return res
+
+    def close(self):
+        with self.lock:
+            self.dead = True
+        try:
+            self.proc.kill()
+        except OSError:
+            pass
+
+
+_sessions: dict[tuple[str, str], _Session] = {}
+_sessions_lock = threading.Lock()
+
+
+def _session(ssh: str, host: str) -> _Session:
+    key = (ssh, host)
+    with _sessions_lock:
+        s = _sessions.get(key)
+        if s is not None and (s.dead or s.proc.poll() is not None):
+            s.close()
+            s = None
+        if s is None:
+            s = _Session(ssh, host)
+            _sessions[key] = s
+        return s
+
+
 def run(cfg: Config, server: str, cmd: str, timeout: int = 40, stdin: bytes | None = None) -> str:
     host = cfg.server(server).host
-    args = [cfg.ssh, "-o", "BatchMode=yes", "-o", "ConnectTimeout=15",
-            "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3", host, cmd]
     err = ""
     for attempt in (1, 2):
         try:
-            p = subprocess.run(args, input=stdin, capture_output=True, timeout=timeout,
-                               creationflags=NO_WINDOW)
-        except subprocess.TimeoutExpired:
+            sess = _session(cfg.ssh, host)
+            rc, out, serr = sess.request(cmd, timeout, stdin)
+        except _Timeout:
             err = f"{server} 连接超时"
+        except _Dead:
+            err = f"{server} 连接失败：{sess.stderr_text()[:200] or '连接中断'}"
         else:
-            out = p.stdout.decode("utf-8", "replace")
-            if p.returncode != 255:
+            if rc != 255:
                 if attempt == 2:
                     _log_fail(f"{server} 重试后成功：{err}")
                 return out
-            err = f"{server} 连接失败：{p.stderr.decode('utf-8', 'replace').strip()[:200]}"
+            err = f"{server} 连接失败：{serr.strip()[:200]}"
         transient = any(k in err.lower() for k in TRANSIENT)
         if attempt == 1 and transient:
             time.sleep(1.5)
