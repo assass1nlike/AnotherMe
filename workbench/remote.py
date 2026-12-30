@@ -548,6 +548,15 @@ rm -f $D $P
 echo '## ps'
 P=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null | tr -d ' ' | paste -sd, -)
 [ -n "$P" ] && ps -o pid=,user=,etimes=,args= -p "$P" 2>/dev/null | cut -c1-400
+echo '## cgroup'
+# /proc 挂 hidepid 后 ps 看不到别人的进程，从 cgroup 的 user-<uid>.slice 反查用户
+T=$(mktemp)
+nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null | tr -d ' ' | sed '/^$/d' > $T
+find /sys/fs/cgroup/user.slice -maxdepth 4 -name cgroup.procs 2>/dev/null | xargs -r grep -HwF -f $T 2>/dev/null | while IFS=: read -r f pid; do
+  u=$(echo "$f" | sed -n 's|.*/user-\([0-9]*\)\.slice/.*|\1|p')
+  [ -n "$u" ] && echo "$pid $(getent passwd $u | cut -d: -f1)"
+done
+rm -f $T
 """
 
 
@@ -711,7 +720,7 @@ fi
 def gpu_detail(cfg: Config, server: str) -> dict:
     """每张卡的利用率、显存、温度，以及卡上每个进程的用户、显存、SM 占用、运行时长和命令。"""
     out = run(cfg, server, GPU_DETAIL, timeout=60)
-    gpus, apps, sm, dmon, procs, part = [], [], {}, {}, {}, ""
+    gpus, apps, sm, dmon, procs, owners, part = [], [], {}, {}, {}, {}, ""
     for line in out.splitlines():
         if line.startswith("## "):
             part = line[3:].strip()
@@ -738,6 +747,10 @@ def gpu_detail(cfg: Config, server: str) -> dict:
             if len(f) >= 3 and f[0].isdigit():
                 procs[int(f[0])] = {"user": f[1], "etimes": int(f[2]) if f[2].isdigit() else 0,
                                     "cmd": f[3] if len(f) > 3 else ""}
+        elif part == "cgroup":
+            f = s.split()
+            if len(f) >= 2 and f[0].isdigit():
+                owners[int(f[0])] = f[1]
     by_uuid = {g["uuid"]: g for g in gpus}
     utils = gpu_utils(sm, dmon, {g["index"]: g["util"] for g in gpus})
     for g in gpus:
@@ -747,7 +760,10 @@ def gpu_detail(cfg: Config, server: str) -> dict:
         if not g:
             continue
         info = procs.get(pid, {})
-        g["procs"].append({"pid": pid, "mem": mem, "sm": sm.get(f"{g['index']}:{pid}"), "user": info.get("user", "?"),
+        user = info.get("user")
+        if not user or user == "?":
+            user = owners.get(pid, "?")
+        g["procs"].append({"pid": pid, "mem": mem, "sm": sm.get(f"{g['index']}:{pid}"), "user": user,
                            "etimes": info.get("etimes", 0), "cmd": info.get("cmd", "")})
     for g in gpus:
         g.pop("uuid", None)
