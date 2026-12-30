@@ -382,13 +382,14 @@ async function renderServers(fresh = false) {
       <div class="legend">底色是显存，中间细条是利用率 · <button class="link nvitop-open" data-server="${esc(s.server)}">明细</button> · <button class="link disk-toggle" data-server="${esc(s.server)}">磁盘</button></div>
       <div class="disk-section" data-server="${esc(s.server)}" style="display:none"><div class="disk-content"></div></div></div>`;
   }).join("");
-  box.querySelectorAll("[data-server]").forEach((el) => (el.onclick = () => openNvitop(el.dataset.server)));
+  box.querySelectorAll(".gpus, .nvitop-open").forEach((el) => (el.onclick = () => openNvitop(el.dataset.server)));
   box.querySelectorAll(".disk-toggle").forEach((btn) => {
     btn.onclick = (e) => {
       e.stopPropagation();
       toggleDisk(btn.dataset.server);
     };
   });
+  restoreDiskSections(box);
 }
 
 let gpuServer = null;
@@ -454,25 +455,40 @@ $("gpuClose").onclick = () => $("gpuDlg").close();
 // ---------- 磁盘用量 ----------
 
 const diskCache = {};
-let diskLastRefresh = {};
+const diskLastRefresh = {};
+const diskOpen = {};
+const diskTimers = {};
 
 async function toggleDisk(server) {
   const section = document.querySelector(`.disk-section[data-server="${server}"]`);
   if (!section) return;
-
-  const isHidden = section.style.display === "none";
-  if (isHidden) {
+  diskOpen[server] = !diskOpen[server];
+  if (diskOpen[server]) {
     section.style.display = "block";
+    if (diskCache[server]) renderDisk(server, diskCache[server]);
     await refreshDisk(server);
   } else {
     section.style.display = "none";
   }
 }
 
+function restoreDiskSections(box) {
+  // 服务器列表每 30 秒重建一次，这里把用户展开着的磁盘区按缓存内容恢复，不闪没了
+  box.querySelectorAll(".disk-section").forEach((section) => {
+    const server = section.dataset.server;
+    if (!diskOpen[server]) return;
+    section.style.display = "block";
+    if (diskCache[server]) renderDisk(server, diskCache[server]);
+  });
+}
+
 async function refreshDisk(server) {
   const now = Date.now();
   const last = diskLastRefresh[server] || 0;
-  if (now - last < 30000 && diskCache[server]) return;
+  if (now - last < 30000 && diskCache[server]) {
+    renderDisk(server, diskCache[server]);
+    return;
+  }
 
   const content = document.querySelector(`.disk-section[data-server="${server}"] .disk-content`);
   if (!content) return;
@@ -485,7 +501,10 @@ async function refreshDisk(server) {
     diskCache[server] = data;
     diskLastRefresh[server] = now;
     renderDisk(server, data);
-    if (data.pending) setTimeout(() => { diskLastRefresh[server] = 0; refreshDisk(server); }, 15000);
+    if (data.pending) {
+      clearTimeout(diskTimers[server]);
+      diskTimers[server] = setTimeout(() => { diskLastRefresh[server] = 0; refreshDisk(server); }, 15000);
+    }
   } catch (e) {
     if (!diskCache[server]) content.innerHTML = `<p class="err">${esc(e.message)}</p>`;
   }

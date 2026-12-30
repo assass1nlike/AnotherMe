@@ -593,10 +593,12 @@ def disk_usage(cfg: Config, server: str, max_age: float = 60) -> dict:
                   '  [ -d "$u" ] && { low_du_s "$u" >> u.txt 2>/dev/null & '
                   'while [ $(jobs -r | wc -l) -ge 3 ]; do sleep 2; done; }',
                   'done', 'wait']
+    quoted = " ".join(f'"{x}"' for x in disks + me)
+    df_line = "df --output=target,size,used,avail -BM " + quoted
     script = [
         'low_du_s() { nice -n 19 ionice -c 3 du -x -s --block-size=M "$1"; }',
         "echo '##df' > df.txt",
-        "df --output=target,size,used,avail -BM " + " ".join(f'"{x}"' for x in disks + me) + " >> df.txt 2>/dev/null",
+        df_line + " >> df.txt 2>/dev/null",
         ": > p.txt", ": > u.txt",
     ]
     script += ["( " + chr(10).join(proj) + " ) &"]
@@ -610,6 +612,11 @@ def disk_usage(cfg: Config, server: str, max_age: float = 60) -> dict:
     # 脚本只在要开新采集时写，避免覆盖正在运行的那一份
     cmd = f"""DIR=/tmp/anotherme-disk
 mkdir -p $DIR
+# 配置里的 roots 换了而快照还是旧目录的，就作废旧快照重扫
+if [ -f $DIR/run.sh ] && ! grep -qF '{df_line}' $DIR/run.sh; then
+  tmux kill-session -t anotherme-disk 2>/dev/null
+  rm -f $DIR/data $DIR/df.txt $DIR/p.txt $DIR/u.txt
+fi
 if [ -f $DIR/data ]; then age=$(( $(date +%s) - $(stat -c %Y $DIR/data) )); else age=999999; fi
 if [ $age -gt 21600 ] && ! tmux has-session -t anotherme-disk 2>/dev/null; then
   cat > $DIR/run.sh <<'EOS'
