@@ -549,12 +549,16 @@ echo '## ps'
 P=$(nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null | tr -d ' ' | paste -sd, -)
 [ -n "$P" ] && ps -o pid=,user=,etimes=,args= -p "$P" 2>/dev/null | cut -c1-400
 echo '## cgroup'
-# /proc 挂 hidepid 后 ps 看不到别人的进程，从 cgroup 的 user-<uid>.slice 反查用户
+# /proc 挂 hidepid 后 ps 看不到别人的进程，从 cgroup 的 user-<uid>.slice 反查用户；
+# 容器里的进程在 system.slice/docker-*.scope 下，拿不到是谁起的，只标成容器
 T=$(mktemp)
 nvidia-smi --query-compute-apps=pid --format=csv,noheader 2>/dev/null | tr -d ' ' | sed '/^$/d' > $T
 find /sys/fs/cgroup/user.slice -maxdepth 4 -name cgroup.procs 2>/dev/null | xargs -r grep -HwF -f $T 2>/dev/null | while IFS=: read -r f pid; do
   u=$(echo "$f" | sed -n 's|.*/user-\([0-9]*\)\.slice/.*|\1|p')
   [ -n "$u" ] && echo "$pid $(getent passwd $u | cut -d: -f1)"
+done
+find /sys/fs/cgroup/system.slice -maxdepth 2 -path '*/docker-*.scope/cgroup.procs' 2>/dev/null | xargs -r grep -HwF -f $T 2>/dev/null | while IFS=: read -r f pid; do
+  echo "$pid 容器"
 done
 rm -f $T
 """
