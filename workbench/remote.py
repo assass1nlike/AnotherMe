@@ -617,12 +617,14 @@ if [ $age -gt 21600 ] && ! tmux has-session -t anotherme-disk 2>/dev/null; then
 EOS
   tmux new-session -d -s anotherme-disk 'cd /tmp/anotherme-disk && bash run.sh'
 fi
-if [ -f $DIR/data ]; then echo '##meta'; stat -c %Y $DIR/data; echo 1; cat $DIR/data
+tmux has-session -t anotherme-disk 2>/dev/null && scanning=1 || scanning=0
+if [ -f $DIR/data ]; then echo '##meta'; stat -c %Y $DIR/data; echo 1; echo $scanning; cat $DIR/data
 else
   echo '##meta'
   stamp=$(stat -c %Y $DIR/df.txt $DIR/p.txt $DIR/u.txt 2>/dev/null | sort -n | tail -1)
   echo ${{stamp:-0}}
   echo 0
+  echo $scanning
   echo '##df'; cat $DIR/df.txt 2>/dev/null
   echo '##projects'; cat $DIR/p.txt 2>/dev/null
   echo '##users'; cat $DIR/u.txt 2>/dev/null
@@ -649,7 +651,7 @@ fi
             return None
 
     cap, per_disk = {}, {d: {"users": [], "projects": []} for d in disks}
-    section, snap, final, meta_n = None, 0, False, 0
+    section, snap, final, scanning, meta_n = None, 0, False, False, 0
     for line in out.splitlines():
         if line.startswith("##"):
             section = line[2:].strip()
@@ -660,6 +662,8 @@ fi
                 snap = int(line.strip())
             elif meta_n == 2:
                 final = line.strip() == "1"
+            elif meta_n == 3:
+                scanning = line.strip() == "1"
             continue
         if section == "df":
             # target size used avail（单位 M）
@@ -710,10 +714,11 @@ fi
         d["projects"].sort(key=lambda x: -x["size_gb"])
 
     res = {"server": server, "ok": True, "checked": snap or time.time(),
-           "pending": not final,  # 服务器上采集没跑完时给的是半成品
+           "pending": (not final) or scanning,  # 没扫完，或旧快照还在等后台更新
            "disks": [{"mount": d, **cap.get(d, {}), "users": per_disk[d]["users"],
                       "projects": per_disk[d]["projects"]} for d in disks]}
-    _cache[cache_key] = (time.time(), res)
+    if not res["pending"]:
+        _cache[cache_key] = (time.time(), res)
     return res
 
 

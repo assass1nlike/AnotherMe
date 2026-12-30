@@ -463,11 +463,7 @@ async function toggleDisk(server) {
   const isHidden = section.style.display === "none";
   if (isHidden) {
     section.style.display = "block";
-    if (!diskCache[server]) {
-      await refreshDisk(server);
-    } else {
-      renderDisk(server, diskCache[server]);
-    }
+    await refreshDisk(server);
   } else {
     section.style.display = "none";
   }
@@ -509,11 +505,21 @@ function renderDisk(server, data, refreshing = false) {
   }
   const ts = data.checked ? new Date(data.checked * 1000) : null;
   const hm = ts ? `${String(ts.getHours()).padStart(2, "0")}:${String(ts.getMinutes()).padStart(2, "0")}` : "";
-  const head = `<div class="disk-header"><span class="faint">${
-    data.pending ? "采集进行中（大盘可能要几十分钟），已有结果会自动显示" : `快照 ${hm}${refreshing ? "，更新中" : ""}`}</span>
+  const sameDay = ts && ts.toDateString() === new Date().toDateString();
+  const snap = ts ? `${sameDay ? "" : `${ts.getMonth() + 1}-${ts.getDate()} `}${hm}` : "";
+  const hasData = (data.disks || []).some((d) => d.total_gb != null || d.users?.length || d.projects?.length);
+  let status;
+  if (data.pending) {
+    status = hasData
+      ? `当前显示的是 ${snap} 的旧快照，正在后台扫描最新数据，完成后会自动更新`
+      : "正在扫描磁盘用量（大盘可能要几十分钟），完成后会自动显示";
+  } else {
+    status = `快照 ${snap}${refreshing ? "，更新中" : ""}`;
+  }
+  const head = `<div class="disk-header"><span class="faint">${status}</span>
     <button class="link" onclick="refreshDisk('${esc(server)}')">刷新</button></div>`;
 
-  if (data.pending && !data.disks?.some((d) => d.users.length || d.projects.length)) {
+  if (data.pending && !hasData) {
     content.innerHTML = head;
     return;
   }
